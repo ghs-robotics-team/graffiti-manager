@@ -1,0 +1,11 @@
+# Notes for Claude working on this repo
+
+Team Graffiti's build-season site, live at https://manager.graffitirobotics.org (GitHub Pages, published by `.github/workflows/pages.yml` on every push to `main`). Owner: Danny Blau (mentor).
+
+- **App:** `web/index.html` (all UI and logic). `web/supa.js` gives it the original artifact's `window.claude.use("db"|"user"|"assets"|"downloads")` interface on top of Supabase. Keep the app talking to that interface rather than calling Supabase directly, except for team-list, import and sign-out features, which go through `window.SUPA`.
+- **Data:** one `docs` table (`col`, `id`, `data` jsonb). Roster contact/health/emergency fields are split into `people_private` (mentor-only). The `PEOPLE_PUBLIC` field list in `supa.js` decides the split. If you add a person field students should see, add it there.
+- **Security lives in the database:** `supabase/schema.sql` (RLS + the `docs_guard` trigger). If you add a permission toggle or a collection, update `student_can_write()` too. The schema must stay re-runnable. Claude can't reach Supabase from the workspace, so hand Danny the SQL to paste into Supabase → SQL Editor, and say whether it must run before or after the site change is published.
+- **Test before pushing:** `cd test && rm -rf site && cp -r ../web site && sed -i 's#<script src="supabase.min.js?v=dev"></script>#<script src="../mock-supabase.js"></script>#' site/index.html && (python3 -m http.server 8765 &) && node e2e.js`. It runs a fake Supabase in headless Chrome, imports `sample-export.json`, opens every tab as admin and as student, and must print `ERRORS: none`. Also syntax-check with `node -e` on the inline script.
+- **Publishing:** small, safe fixes may go straight to `main`. For anything bigger, or anything that changes the schema or the roles, push a branch and let Danny merge. Script tags use `?v=dev`, which the workflow replaces with the commit hash so browsers pick up updates.
+- **Don't** put team data, exports, or the Supabase service_role key in the repo (it's public). The anon/publishable key in `web/config.js` is meant to be public.
+- Design details (calendar week numbering, sections, finance) are in the claude.ai project doc `site-design-notes.md`. Rollout status is in `deployment-notes.md`.
