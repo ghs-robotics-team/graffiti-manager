@@ -368,12 +368,14 @@
     st.readyResolve();
   }
 
+  // supa.js loads in <head>, so wait for the page body before drawing the sign-in screen.
+  const domReady = new Promise(r => document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", r, { once: true }) : r());
   let started = false;
-  sb.auth.onAuthStateChange((event, session) => {
+  domReady.then(() => sb.auth.onAuthStateChange((event, session) => {
     if (session && !started) { started = true; start(session); }
     if (event === "SIGNED_OUT") location.reload();
-  });
-  sb.auth.getSession().then(({ data }) => {
+  }));
+  domReady.then(() => sb.auth.getSession()).then(({ data }) => {
     if (!data.session && !started) {
       const err = new URLSearchParams(location.hash.slice(1)).get("error_description") || new URLSearchParams(location.search).get("error_description");
       showSignIn(err ? "That sign-in link didn't work (" + err + "). Request a new one." : "");
