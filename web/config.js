@@ -2,6 +2,6 @@
 // Both values are meant to be public: the database's security rules decide
 // what each signed-in person can see or change.
 window.GRAFFITI_CONFIG = {
-  supabaseUrl: "REPLACE_WITH_PROJECT_URL",
-  supabaseKey: "REPLACE_WITH_ANON_OR_PUBLISHABLE_KEY"
+  supabaseUrl: "https://sygptnxwvbjbijhxvzor.supabase.co",
+  supabaseKey: "sb_publishable_a_n_WXFIL1lw1NYkbMb8KQ_a8RGMLqV"
 };
