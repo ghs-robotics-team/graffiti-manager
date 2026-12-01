@@ -1,0 +1,5 @@
+test/site/
+test/*.png
+test/node_modules/
+*.export.json
+graffiti-manager-export-*.json
