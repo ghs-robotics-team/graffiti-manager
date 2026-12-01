@@ -1378,6 +1378,20 @@ function editAction(a, s){
 
 // ===== ROSTER =====
 const PROLES = [["student","Student"],["mentor","Mentor"],["chaperone","Chaperone / parent"]];
+// ---- roster <-> sign-in access (linked by email) ----
+const normEmail = e => String(e || "").trim().toLowerCase();
+const validEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normEmail(e));
+const accessOf = e => { const n = normEmail(e); return n ? (window.SUPA.team.list() || []).find(t => t.email === n) : null; };
+// Roster role -> site role. Chaperones get student-level access (no roster details); change it in Settings if needed.
+const siteRoleFor = r => r === "mentor" ? "mentor" : "student";
+async function grantAccess(people){
+  let ok = 0; const fails = [];
+  for (const p of people) {
+    try { await window.SUPA.team.add(p.email, p.name, siteRoleFor(p.role)); ok++; }
+    catch(e){ fails.push((p.name || p.email) + ": " + (e.message || "failed")); }
+  }
+  return { ok, fails };
+}
 const roleOrd = p => ({ mentor: 0, chaperone: 1, student: 2 }[p.role] ?? 3);
 const canSeeMedical = () => isMentor(); // roster details (contact, grade, notes, health) are mentor-only
 const seasonPeople = sid => live(S.data.people).filter(p => p.season === sid).sort((a,b) => roleOrd(a)-roleOrd(b) || String(a.name||"").localeCompare(String(b.name||"")));
@@ -1402,14 +1416,14 @@ function vRoster(s){
     <div class="seg">${[["all","All"],...PROLES].map(([k,l])=>`<button data-rr="${k}" class="${u.rRole===k?"on":""}">${esc(l.split(" /")[0])}s <span class="muted" style="font-weight:500">${cnt[k]||0}</span></button>`).join("").replace("Alls","All")}</div>
     <input type="text" id="rQ" placeholder="Search…" value="${esc(u.rQ||"")}" style="width:160px"><span style="flex:1"></span>
     ${isMentor() && prev && prevCount ? `<button class="btn" id="copyPrev">Copy ${prevCount} from ${esc(prev.name||prev.id)}</button>` : ""}
-    ${isMentor() && canWrite() ? `<button class="btn pri" id="addP">+ Person</button>` : ""}</div>
+    ${isMentor() && canWrite() ? `<button class="btn" id="grantAll">🔑 Sign-in access…</button><button class="btn pri" id="addP">+ Person</button>` : ""}</div>
     ${isMentor() ? "" : `<div class="muted" style="margin:-4px 0 10px;font-size:12px">🔒 Roster details are visible to mentors only.</div>`}`;
   if (!ps.length) return h + `<div class="empty">No one on the ${esc(s.name||s.id)} roster yet.${isMentor()?" Add students and mentors — they'll be available in Event Planning for transit, food and permission slips.":""}</div>`;
   const M = isMentor();
   h += `<div class="rgrid">` + ps.map(p => `<div class="pcard ${M?"":"locked"}" ${M?`data-pp="${esc(p.id)}"`:""}>${avatar(p, 72)}
       <div class="pc-b"><div class="pc-n">${esc(p.name)}</div>
       <div class="pc-m"><span class="pill rp-${esc(p.role||"student")}">${esc((PROLES.find(r=>r[0]===(p.role||"student"))||[])[1]||"")}</span>${M&&p.grade?`<span>${esc(p.grade)}</span>`:""}${M&&p.subteam?`<span>${esc(p.subteam)}</span>`:""}</div>
-      ${M ? `${real(p.allergies)?`<div class="hl al">⚠ ${esc(p.allergies)}</div>`:""}${real(p.dietary)?`<div class="hl dt">🍽 ${esc(p.dietary)}</div>`:""}${real(p.medical)?`<div class="hl md">✚ Medical note</div>`:""}` : ""}
+      ${M ? `${accessOf(p.email)?`<div class="hl" style="color:#3b6d11">🔑 Can sign in</div>`:""}${real(p.allergies)?`<div class="hl al">⚠ ${esc(p.allergies)}</div>`:""}${real(p.dietary)?`<div class="hl dt">🍽 ${esc(p.dietary)}</div>`:""}${real(p.medical)?`<div class="hl md">✚ Medical note</div>`:""}` : ""}
       </div></div>`).join("") + `</div>`;
   return h;
 }
@@ -1417,6 +1431,25 @@ binders.roster = (root, s) => {
   root.querySelectorAll("[data-rr]").forEach(b => b.onclick = () => { S.ui.rRole = b.dataset.rr; render(); });
   const q = $("#rQ", root); q.oninput = () => { S.ui.rQ = q.value; clearTimeout(q._t); q._t = setTimeout(() => { render(); setTimeout(() => { const n = $("#rQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 20); }, 250); };
   const a = $("#addP", root); if (a) a.onclick = () => editPerson(null, s);
+  const ga = $("#grantAll", root); if (ga) ga.onclick = () => {
+    const all = seasonPeople(s.id);
+    const can = all.filter(p => validEmail(p.email) && !accessOf(p.email));
+    const noEmail = all.filter(p => !validEmail(p.email));
+    const have = all.filter(p => accessOf(p.email)).length;
+    const sel = new Set(can.map(p => p.id));
+    openModal(`<h3>Give sign-in access</h3>
+      <p class="muted" style="margin-top:0">${have} on this roster can already sign in. Tick who should be added to the sign-in list; they can then sign in at this site with the email on their roster card. Mentors get Mentor access; students and chaperones get Student access (change any time in Settings).</p>
+      ${can.length ? `<div style="max-height:50vh;overflow:auto">${can.map(p => `<label class="brow on" style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-g="${esc(p.id)}" checked>${avatar(p, 28)}<span><b>${esc(p.name)}</b> <span class="muted">${esc(normEmail(p.email))} · ${esc((PROLES.find(r=>r[0]===(p.role||"student"))||[])[1]||"")}</span></span></label>`).join("")}</div>` : `<p>Everyone on this roster with an email already has access.</p>`}
+      ${noEmail.length ? `<p class="muted" style="font-size:12px">No email on their card (add one to give access): ${noEmail.map(p => esc(p.name)).join(", ")}</p>` : ""}
+      <div class="acts"><span class="sp"></span><button class="btn" data-no>Cancel</button>${can.length ? `<button class="btn pri" data-yes>Give access</button>` : ""}</div>`, m => {
+      m.querySelector("[data-no]").onclick = closeModal;
+      m.querySelectorAll("[data-g]").forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.g) : sel.delete(c.dataset.g); const y = m.querySelector("[data-yes]"); if (y) y.textContent = sel.size ? `Give access to ${sel.size}` : "Give access"; });
+      const y = m.querySelector("[data-yes]"); if (y) { y.textContent = `Give access to ${sel.size}`; y.onclick = async () => {
+        y.disabled = true; const r = await grantAccess(can.filter(p => sel.has(p.id))); closeModal();
+        toast(r.fails.length ? `Added ${r.ok}; ${r.fails.length} failed — ${r.fails[0]}` : `${r.ok} can now sign in`); render();
+      }; }
+    });
+  };
   root.querySelectorAll("[data-pp]").forEach(c => c.onclick = () => editPerson(S.data.people.find(p => p.id === c.dataset.pp), s));
   const cp = $("#copyPrev", root); if (cp) cp.onclick = () => {
     const prev = seasons().filter(x => x.id !== s.id && (x.year||0) < (s.year||0))[0];
@@ -1441,6 +1474,11 @@ function editPerson(p, s){
     { key:"phone", label:"Phone", value: p?.phone, half:true },
     { key:"email", label:"Email", value: p?.email },
   ];
+  const acc = accessOf(p?.email);
+  const lockAcc = acc && (acc.role === "admin" || acc.email === (window.SUPA.me()||{}).email);
+  fields.push({ key:"_access", label:"Sign-in access", type:"check", value: !!acc, disabled: lockAcc,
+    text: acc ? `Can sign in to this site (${acc.role === "admin" ? "site owner" : acc.role === "mentor" ? "Mentor" : "Student"} access)` : "Let them sign in to this site with this email",
+    help: lockAcc ? "" : "Mentors get Mentor access; students and chaperones get Student access. Adjust in Settings → Team & sign-in access." });
   if (med) fields.push(
     { key:"emergencyName", label:"Emergency contact", value: p?.emergencyName, half:true },
     { key:"emergencyPhone", label:"Emergency phone", value: p?.emergencyPhone, half:true },
@@ -1451,7 +1489,23 @@ function editPerson(p, s){
   fields.push({ key:"notes", label:"Notes", type:"textarea", value: p?.notes });
   form({ title: p ? (ro ? p.name : "Edit person") : "Add to roster", readOnly: ro, fields,
     actions: trashActions("people", p),
-    onSave: async v => { v.photo = (v.photos||[])[0] || null; delete v.photos; return !!(await save("people", p?.id, Object.assign({ season: s.id }, v))); }
+    onSave: async v => {
+      const want = !!v._access; delete v._access;
+      if (want && !lockAcc && !validEmail(v.email)) { toast("Add an email address to give sign-in access"); return false; }
+      v.photo = (v.photos||[])[0] || null; delete v.photos;
+      if (v.email) v.email = String(v.email).trim();
+      const id = await save("people", p?.id, Object.assign({ season: s.id }, v));
+      if (!id) return false;
+      if (!lockAcc) {
+        try {
+          const now = accessOf(v.email);
+          if (want && !now) { await window.SUPA.team.add(v.email, v.name, siteRoleFor(v.role)); toast(`${v.name} can now sign in`); }
+          else if (!want && acc) { await window.SUPA.team.remove(acc.email); toast(`${v.name} can no longer sign in`); }
+          else if (want && now && !now.name && v.name) await window.SUPA.team.update(now.email, { name: v.name });
+        } catch(e){ toast("Saved, but sign-in access didn't change: " + (e.message || "error")); }
+      }
+      return true;
+    }
   });
 }
 
@@ -2438,9 +2492,10 @@ function vSettings(s){
   h += `<div class="panel"><h3>Team &amp; sign-in access <span class="pill">${team.length}</span></h3>
     <p class="muted" style="margin-top:0">Only emails on this list can sign in and see team data. ${isMentor() ? "Add someone, then tell them to go to this site and sign in with that email. They'll get a one-time sign-in link, so there's no password." : "Mentors manage this list."}</p>
     ${isMentor() ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px"><div class="fld" style="flex:2;min-width:180px"><input type="email" id="tmEmail" placeholder="email@example.com"></div><div class="fld" style="flex:2;min-width:140px"><input type="text" id="tmName" placeholder="Name"></div><div class="fld" style="flex:1;min-width:110px"><select id="tmRole"><option value="student">Student</option><option value="mentor">Mentor</option></select></div><button class="btn pri" id="tmAdd">Add</button></div>` : ""}
-    <table class="tbl"><tr><th>Name</th><th>Email</th><th>Role</th><th>Signed in</th>${isMentor()?"<th></th>":""}</tr>
+    ${(() => { if (!isMentor()) return ""; const cs = seasonById(currentSeasonId()); if (!cs) return ""; const onR = new Set(seasonPeople(cs.id).map(p => normEmail(p.email)).filter(Boolean)); const missing = team.filter(t => !onR.has(t.email)); return missing.length ? `<div class="row" style="margin-bottom:8px;gap:8px;align-items:center"><span class="muted">${missing.length} ${missing.length===1?"person isn't":"people aren't"} on the ${esc(cs.name||cs.id)} roster.</span><button class="btn sm" id="tmRosterAll">Add ${missing.length} to roster</button></div>` : ""; })()}
+    <table class="tbl"><tr><th>Name</th><th>Email</th><th>Role</th><th>Signed in</th>${isMentor()?"<th>Roster</th><th></th>":""}</tr>
     ${team.map(t => { const self = t.email === me.email; const lock = !isMentor() || t.role === "admin" || self;
-      return `<tr><td>${esc(t.name||"")}${self?" (you)":""}</td><td>${esc(t.email)}</td><td>${lock ? `<span class="role ${t.role==="student"?"student":"mentor"}">${roleLbl(t.role)}</span>` : `<select data-tmrole="${esc(t.email)}"><option value="student" ${t.role==="student"?"selected":""}>Student</option><option value="mentor" ${t.role==="mentor"?"selected":""}>Mentor</option></select>`}</td><td class="muted">${t.user_id ? (t.last_seen ? nice(fd(new Date(t.last_seen))) : "yes") : "not yet"}</td>${isMentor()?`<td>${lock?"":`<button class="btn sm warn" data-tmdel="${esc(t.email)}">Remove</button>`}</td>`:""}</tr>`; }).join("")}</table>
+      return `<tr><td>${esc(t.name||"")}${self?" (you)":""}</td><td>${esc(t.email)}</td><td>${lock ? `<span class="role ${t.role==="student"?"student":"mentor"}">${roleLbl(t.role)}</span>` : `<select data-tmrole="${esc(t.email)}"><option value="student" ${t.role==="student"?"selected":""}>Student</option><option value="mentor" ${t.role==="mentor"?"selected":""}>Mentor</option></select>`}</td><td class="muted">${t.user_id ? (t.last_seen ? nice(fd(new Date(t.last_seen))) : "yes") : "not yet"}</td>${isMentor()?`<td>${(() => { const cs = seasonById(currentSeasonId()); const hit = cs && seasonPeople(cs.id).find(p => normEmail(p.email) === t.email); return hit ? `<span class="muted">✓ ${esc(hit.name)}</span>` : cs ? `<button class="btn sm" data-tmroster="${esc(t.email)}">+ Roster</button>` : ""; })()}</td><td>${lock?"":`<button class="btn sm warn" data-tmdel="${esc(t.email)}">Remove</button>`}</td>`:""}</tr>`; }).join("")}</table>
     <div class="row" style="margin-top:10px"><span class="muted">Signed in as ${esc(me.email||"")}</span><span class="sp"></span><button class="btn sm" id="signOut">Sign out</button></div></div>`;
   // trash
   if (isMentor()) {
@@ -2464,6 +2519,13 @@ binders.settings = (root, s) => {
     try { await window.SUPA.team.add($("#tmEmail", root).value, $("#tmName", root).value, $("#tmRole", root).value); toast("Added — they can sign in now"); render(); }
     catch(e){ toast(e.message || "Couldn't add"); }
   };
+  const addToRoster = async list => {
+    const cs = seasonById(currentSeasonId()); if (!cs) return;
+    let n = 0; for (const t of list) { const id = await save("people", null, { season: cs.id, name: t.name || t.email.split("@")[0], email: t.email, role: t.role === "student" ? "student" : "mentor" }); if (id) n++; }
+    toast(`Added ${n} to the ${cs.name || cs.id} roster`); render();
+  };
+  root.querySelectorAll("[data-tmroster]").forEach(b => b.onclick = () => addToRoster(window.SUPA.team.list().filter(t => t.email === b.dataset.tmroster)));
+  const tra = $("#tmRosterAll", root); if (tra) tra.onclick = () => { const cs = seasonById(currentSeasonId()); const onR = new Set(seasonPeople(cs.id).map(p => normEmail(p.email)).filter(Boolean)); addToRoster(window.SUPA.team.list().filter(t => !onR.has(t.email))); };
   root.querySelectorAll("[data-tmrole]").forEach(sel => sel.onchange = async () => { try { await window.SUPA.team.update(sel.dataset.tmrole, { role: sel.value }); toast("Role updated"); render(); } catch(e){ toast(e.message || "Couldn't change role"); } });
   root.querySelectorAll("[data-tmdel]").forEach(b => b.onclick = () => {
     openModal(`<h3>Remove ${esc(b.dataset.tmdel)}?</h3><p>They won't be able to sign in or see team data. Things they created stay.</p><div class="acts"><span class="sp"></span><button class="btn" data-no>Cancel</button><button class="btn warn" data-yes>Remove</button></div>`, m => { m.querySelector("[data-no]").onclick = closeModal; m.querySelector("[data-yes]").onclick = async () => { closeModal(); try { await window.SUPA.team.remove(b.dataset.tmdel); toast("Removed"); render(); } catch(e){ toast(e.message || "Couldn't remove"); } }; });

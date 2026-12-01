@@ -27,6 +27,30 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
   console.log('team list has new:', (await p.innerText('main')).includes('new@test.org'));
   console.log('owner name resolves (not Teammate):', !(await p.innerText('main')).includes('Teammate'));
   await p.screenshot({ path: 'settings.png', fullPage: true });
+
+  // roster <-> sign-in access
+  await p.goto('http://localhost:8765/site/index.html?as=admin#roster'); await p.waitForTimeout(500);
+  await p.click('[data-pp="pp1"]'); await p.waitForTimeout(300);
+  const emailInp = await p.$('.modal input[type=email], .modal input[id$="email"]') || (await p.$$('.modal input[type=text]'))[1];
+  const inputs = await p.$$eval('.modal input', els => els.map(e => e.id + ':' + e.type));
+  const emailId = inputs.find(x => /email/i.test(x)).split(':')[0];
+  await p.fill('#' + emailId, 'kid.one@test.org');
+  const accId = inputs.find(x => /_access/.test(x)).split(':')[0];
+  await p.check('#' + accId);
+  await p.click('.modal .btn.pri'); await p.waitForTimeout(800);
+  await p.goto('http://localhost:8765/site/index.html?as=admin#roster'); await p.waitForTimeout(500);
+  console.log('roster card shows key:', (await p.innerText('main')).includes('Can sign in'));
+  await p.goto('http://localhost:8765/site/index.html?as=admin#settings'); await p.waitForTimeout(500);
+  const st = await p.innerText('main');
+  console.log('settings lists kid.one:', st.includes('kid.one@test.org'), '| shows ✓ Kid One on roster:', st.includes('✓ Kid One'));
+  const before = (await p.$$('[data-tmroster]')).length;
+  await p.click('#tmRosterAll'); await p.waitForTimeout(800);
+  await p.goto('http://localhost:8765/site/index.html?as=admin#settings'); await p.waitForTimeout(500);
+  console.log('add-to-roster buttons before/after:', before, (await p.$$('[data-tmroster]')).length);
+  await p.goto('http://localhost:8765/site/index.html?as=admin#roster'); await p.waitForTimeout(500);
+  await p.click('#grantAll'); await p.waitForTimeout(300);
+  console.log('grant modal:', (await p.innerText('.modal')).split('\n').slice(0,3).join(' / '));
+  await p.screenshot({ path: 'roster.png' });
   await p.goto('http://localhost:8765/site/index.html?as=admin#calendar'); await p.waitForTimeout(600); await p.screenshot({ path: 'calendar.png' });
   // student
   const s = await open('student', '#roster');
