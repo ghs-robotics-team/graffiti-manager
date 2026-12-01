@@ -204,6 +204,15 @@ create policy team_write on public.team_members for all to authenticated
   with check (is_mentor() and role <> 'admin');
 
 -- =====================================================================
+-- 4b. API access: only signed-in users can reach these tables at all
+--     (works whether or not "grant API access to new tables" is on)
+-- =====================================================================
+revoke all on public.docs, public.team_members from anon;
+grant select, insert, update, delete on public.docs, public.team_members to authenticated;
+revoke execute on function public.claim_membership(), public.doc_update(text, text, jsonb) from public, anon;
+grant execute on function public.claim_membership(), public.doc_update(text, text, jsonb) to authenticated;
+
+-- =====================================================================
 -- 5. Live updates (so everyone sees changes without refreshing)
 -- =====================================================================
 do $$ begin
