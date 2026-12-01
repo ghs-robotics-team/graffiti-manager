@@ -1,4 +1,5 @@
 # Publishes the web/ folder to GitHub Pages (manager.graffitirobotics.org)
+# If a run fails with "No artifacts named github-pages", it is a GitHub hiccup: re-run it (Actions -> run -> Re-run jobs).
 # every time something is merged into main.
 name: Publish site
 on:
