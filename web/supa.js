@@ -338,7 +338,7 @@
   function showSignIn(msg) {
     const g = gate(`<p>Sign in with the email address a mentor added to the team list. We'll email you a sign-in link — no password needed.</p>
       <form id="agForm"><input id="agEmail" type="email" required autocomplete="email" placeholder="you@example.com"><button type="submit">Email me a sign-in link</button></form>
-      <p class="ag-msg">${escH(msg || "")}</p>`);
+      <p class="ag-msg">${escH(msg || "")}</p><p style="margin-top:14px;font-size:13px"><a href="forms.html">Team forms — blank copies (no sign-in needed) →</a></p>`);
     g.querySelector("#agForm").onsubmit = async e => {
       e.preventDefault();
       const email = g.querySelector("#agEmail").value.trim().toLowerCase();

@@ -52,8 +52,37 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
   console.log('grant modal:', (await p.innerText('.modal')).split('\n').slice(0,3).join(' / '));
   await p.screenshot({ path: 'roster.png' });
   await p.goto('http://localhost:8765/site/index.html?as=admin#calendar'); await p.waitForTimeout(600); await p.screenshot({ path: 'calendar.png' });
-  // student
+  // finance: funnel total + sync check
+  await p.goto('http://localhost:8765/site/index.html?as=admin#finance'); await p.waitForTimeout(500);
+  let ft = await p.innerText('main');
+  console.log('finance sync banner:', ft.includes('out of sync') ? ft.match(/⚠[^\n]*/)[0] : 'none');
+  if (await p.$('#finFix')) { await p.click('#finFix'); await p.waitForTimeout(800); console.log('after fix, banner gone:', !(await p.innerText('main')).includes('out of sync')); }
+  await p.click('[data-ft="sponsors"]'); await p.waitForTimeout(300);
+  console.log('funnel received stat:', (await p.innerText('.toolbar .stat b')));
+  // team forms: setup, checklist, student view, public page
+  await p.goto('http://localhost:8765/site/index.html?as=admin#roster'); await p.waitForTimeout(500);
+  await p.click('#formsSetup'); await p.waitForTimeout(300);
+  await p.fill('.modal [data-fi="0"] [data-k="url"]', 'https://example.org/consent.pdf');
+  await p.click('.modal [data-yes]'); await p.waitForTimeout(500);
+  await p.click('[data-rv="forms"]'); await p.waitForTimeout(300);
+  console.log('forms grid columns:', (await p.$$eval('.sttable th.stc', t => t.map(x => x.innerText.split('\n')[0]))).join(' | '));
+  await p.click('[data-fst]'); await p.waitForTimeout(500);
+  console.log('first box ticked:', (await p.innerText('.sttable tbody')).includes('✓'));
+  await p.screenshot({ path: 'forms-grid.png' });
+  await p.click('a[data-pp="pp1"]'); await p.waitForTimeout(300);
+  { const ins = await p.$$eval('.modal input', els => els.map(e => e.id + ':' + e.type)); await p.fill('#' + ins.find(x => /email/i.test(x)).split(':')[0], 's@test.org'); }
+  await p.click('.modal .btn.pri'); await p.waitForTimeout(800);
+  console.log('formStatus email synced:', await p.evaluate(() => JSON.parse(localStorage.mockdb).docs.find(d => d.col === 'formStatus').data.email));
   const s = await open('student', '#roster');
+  const smf = await s.innerText('main');
+  console.log('student sees My team forms:', smf.includes('My team forms'), '| turned in:', smf.includes('Turned in'), '| blank link:', await s.$('a[href="https://example.org/consent.pdf"]') !== null);
+  await s.screenshot({ path: 'student-forms.png' });
+  const a = await ctx.newPage(); a.on('pageerror', e => errs.push('anon: '+e.message));
+  await a.goto('http://localhost:8765/site/forms.html?as=anon'); await a.waitForTimeout(800);
+  const at = await a.innerText('body');
+  console.log('public forms page lists:', ['Consent','Code of Conduct','Safety Contract'].map(x => at.includes(x)).join(','), '| link:', await a.$('a[href="https://example.org/consent.pdf"]') !== null);
+  await a.screenshot({ path: 'public-forms.png', fullPage: true });
+  await s.goto('http://localhost:8765/site/index.html?as=student#roster'); await s.waitForTimeout(500);
   const sc = await s.content();
   console.log('student roster sees Kid One:', sc.includes('Kid One'), '| sees Peanuts/Inhaler/555:', sc.includes('Peanuts')||sc.includes('Inhaler')||sc.includes('555-1111'));
   await s.goto('http://localhost:8765/site/index.html?as=student#settings'); await s.waitForTimeout(500);

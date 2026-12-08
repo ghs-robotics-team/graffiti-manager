@@ -454,7 +454,7 @@ const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","
 const DOW = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]; // index 0 = Monday
 const jsDow = i => (i+1)%7; // our index -> JS getDay
 const nice = s => { if(!s) return ""; const d = pd(s); return MON[d.getMonth()]+" "+d.getDate(); };
-const money = n => { const v = Number(n)||0; return (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); };
+const money = n => { const v = typeof n === "number" ? (isFinite(n) ? n : 0) : (parseFloat(String(n ?? "").replace(/[$,\s]/g, "")) || 0); return (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); };
 const todayStr = fd(new Date());
 const blob = id => window.SUPA.photoUrl(id);
 let toastT;
@@ -488,7 +488,7 @@ const PERM_TEXT = {
 const S = {
   db: null, user: null, assets: null,
   me: { id: null, owner: false, mentor: false, write: true },
-  data: { seasons: [], events: [], days: [], weekly: [], tasks: [], purchases: [], notes: [], actions: [], trips: [], people: [], sponsors: [], txns: [], budgetCats: [], members: [] },
+  data: { seasons: [], events: [], days: [], weekly: [], tasks: [], purchases: [], notes: [], actions: [], trips: [], people: [], sponsors: [], txns: [], budgetCats: [], members: [], formStatus: [] },
   settings: {}, roles: { mentors: [] },
   loaded: {}, names: {},
   view: "calendar", season: null,
@@ -1138,8 +1138,8 @@ function editTask(t, s){
 // ===== PURCHASES =====
 function vPurchases(s){
   let ps = live(S.data.purchases).filter(p => p.season === s.id);
-  const total = st => ps.filter(p => !st || st.includes(p.status||"tobuy")).reduce((a,p) => a + (Number(p.qty)||1)*(Number(p.unitCost)||0), 0);
-  const budget = Number(s.budget)||0;
+  const total = st => ps.filter(p => !st || st.includes(p.status||"tobuy")).reduce((a,p) => a + (num(p.qty)||1)*num(p.unitCost), 0);
+  const budget = num(s.budget);
   const spent = total(["ordered","received"]);
   const pending = total(["tobuy","check"]);
   let h = `<div class="toolbar"><h2>Purchases</h2>
@@ -1158,7 +1158,7 @@ function vPurchases(s){
     h += `<tr class="grp"><td colspan="8">${esc(l)} · ${rows.length} item${rows.length===1?"":"s"} · ${money(total([k]))}</td></tr>`;
     h += rows.map(p => `<tr class="it" data-p="${esc(p.id)}"><td><b>${esc(p.item)}</b>${p.url?` <a href="${esc(p.url)}" target="_blank" rel="noopener" data-stop>link ↗</a>`:""}${p.notes?`<div class="muted" style="font-size:12px">${esc(p.notes)}</div>`:""}</td>
       <td>${esc(p.vendor||"")}${p.partNo?`<div class="muted" style="font-size:12px">${esc(p.partNo)}</div>`:""}</td>
-      <td class="num">${esc(p.qty??1)}</td><td class="num">${p.unitCost!=null&&p.unitCost!==""?money(p.unitCost):"—"}</td><td class="num">${p.unitCost?money((Number(p.qty)||1)*p.unitCost):"—"}</td>
+      <td class="num">${esc(p.qty??1)}</td><td class="num">${p.unitCost!=null&&p.unitCost!==""?money(num(p.unitCost)):"—"}</td><td class="num">${p.unitCost?money((num(p.qty)||1)*num(p.unitCost)):"—"}</td>
       <td>${esc(p.subsystem||"")}${p.neededBy?`<div class="muted" style="font-size:12px">by ${esc(nice(p.neededBy))}</div>`:""}</td>
       <td style="font-size:12px">${esc(nameOf(p.by))}</td><td><span class="st st-${esc(k)}">${esc(l)}</span></td></tr>`).join("");
   }
@@ -1404,6 +1404,93 @@ function avatar(p, size = 36){
 const NONE_RE = /^(none|nope|no|n\/?a|na|nka|nkda|nil|null|nothing|not applicable|no known( food| drug)? allergies|no allergies|no food allergies|no restrictions|no dietary restrictions|no dietary needs|no medical (issues|conditions)|-+|–|—|0|x)$/i;
 const real = v => { const t = String(v ?? "").trim().replace(/[.!]+$/, "").trim(); return !!t && !NONE_RE.test(t); };
 const hasHealth = p => !!(real(p.allergies) || real(p.dietary) || real(p.medical));
+// ---- team forms (consent & release, code of conduct, safety contract…) ----
+// Form list: docs public/forms (readable without signing in, so forms.html can show blank copies).
+// Who turned what in: formStatus/<person id> — mentors + that person (matched by email) can read it.
+const FORM_FOR = [["student","Students"],["mentor","Mentors"],["chaperone","Chaperones / parents"],["all","Everyone"]];
+const FORM_SUGGEST = [["Consent & Release form","Signed by the student and a parent/guardian"],["Code of Conduct","Team code of conduct, signed by the student and a parent/guardian"],["Safety Contract","Shop safety rules, signed before using tools"]];
+const teamForms = () => ((S.forms && S.forms.list) || []).filter(f => f && f.name && !f.removed).sort((a,b) => (a.ord||0)-(b.ord||0));
+const formAppliesTo = (f, p) => { const w = f.appliesTo || "student"; return w === "all" || w === (p.role || "student"); };
+const formsFor = p => teamForms().filter(f => formAppliesTo(f, p));
+const formDoc = pid => live(S.data.formStatus).find(x => x.id === pid);
+const formVal = (pid, fid) => ((formDoc(pid) || {}).items || {})[fid] || null;
+function formProg(p){ const fs = formsFor(p); return [fs.filter(f => formVal(p.id, f.id)).length, fs.length]; }
+const safeUrl = u => /^https?:\/\//i.test(String(u||"").trim()) ? String(u).trim() : "";
+async function setFormVal(p, fid, v){
+  const d = formDoc(p.id); const items = Object.assign({}, (d && d.items) || {});
+  if (v) items[fid] = v; else delete items[fid];
+  await save("formStatus", p.id, { season: p.season, personId: p.id, name: p.name || "", email: normEmail(p.email), items });
+}
+function formsPublicUrl(){ return location.origin + location.pathname.replace(/[^/]*$/, "") + "forms.html"; }
+function myFormsPanel(s){
+  const fs0 = teamForms(); if (!fs0.length) return "";
+  const myEmail = normEmail((window.SUPA.me() || {}).email);
+  const d = live(S.data.formStatus).find(x => x.season === s.id && (!x.email || x.email === myEmail));
+  const me = d ? (S.data.people.find(p => p.id === d.personId) || { id: d.personId, role: "student" }) : { id: null, role: (window.SUPA.me() || {}).role === "mentor" ? "mentor" : "student" };
+  const fs = formsFor(me); if (!fs.length) return "";
+  const items = (d && d.items) || {};
+  const done = fs.filter(f => items[f.id]).length;
+  return `<div class="panel" style="margin-bottom:12px"><div class="phead"><h3>📋 My team forms</h3><span class="muted" style="font-size:12px">${done} of ${fs.length} turned in</span></div>
+    <table class="ptable"><tbody>${fs.map(f => { const v = items[f.id];
+      return `<tr><td><b>${esc(f.name)}</b>${f.desc?`<div class="muted" style="font-size:12px">${esc(f.desc)}</div>`:""}</td>
+      <td style="white-space:nowrap">${safeUrl(f.url)?`<a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">Blank form ↗</a>`:'<span class="muted">No link yet</span>'}</td>
+      <td style="white-space:nowrap">${v ? (v.na ? '<span class="pill" style="background:#f3f4f2;color:#7b828a">Not needed</span>' : `<span class="pill" style="background:#e3f3d2;color:#2d6b14">✓ Turned in${v.d?" "+esc(nice(v.d)):""}</span>`) : '<span class="pill" style="background:#fde2e0;color:#9b1c14">Not turned in yet</span>'}</td></tr>`; }).join("")}</tbody></table>
+    ${d ? "" : `<div class="muted" style="font-size:12px;margin-top:6px">A mentor checks these off when your signed copy is turned in.</div>`}</div>`;
+}
+function rosterForms(s, ps){
+  const fs = teamForms();
+  const M = isMentor(), ed = M && canWrite();
+  if (!fs.length) return `<div class="empty">No team forms set up yet.${ed?` <button class="btn pri" id="formsSetup2">Set up forms</button>`:""}</div>`;
+  const u = S.ui;
+  let rows = ps.filter(p => formsFor(p).length);
+  const complete = rows.filter(p => { const [a,b] = formProg(p); return a === b; }).length;
+  if (u.fMissing) rows = rows.filter(p => { const [a,b] = formProg(p); return a < b; });
+  const cols = fs.filter(f => rows.some(p => formAppliesTo(f, p)));
+  let h = `<div class="toolbar"><div class="stat"><b>${complete}/${ps.filter(p => formsFor(p).length).length}</b><span>have every form in</span></div>
+    <label class="muted" style="font-size:12px"><input type="checkbox" id="fMissing" ${u.fMissing?"checked":""}> Only people missing forms</label><span style="flex:1"></span>
+    ${ed?'<span class="muted" style="font-size:12px">Click a box: ✓ turned in (dated today) → — not needed → blank</span>':""}</div>`;
+  if (!rows.length) return h + `<div class="empty">${u.fMissing ? "Everyone has their forms in. 🎉" : "No one in this view needs these forms."}</div>`;
+  h += `<div style="overflow:auto"><table class="ptable sttable"><thead><tr><th>Name</th>${cols.map(f => `<th class="stc">${esc(f.name)}${safeUrl(f.url)?`<br><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener" style="font-weight:500">blank ↗</a>`:""}</th>`).join("")}<th>Done</th></tr></thead><tbody>`;
+  h += rows.map(p => { const [a,b] = formProg(p);
+    return `<tr><td><a href="#" data-pp="${esc(p.id)}"><b>${esc(p.name)}</b></a> <span class="muted" style="font-size:11px">${esc(((PROLES.find(r=>r[0]===(p.role||"student"))||[])[1]||"").split(" /")[0])}</span>${M && !validEmail(p.email) && (p.role||"student")==="student" ? ' <span class="muted" style="font-size:11px" title="Add an email on their roster card so they can see their own forms">· no email</span>' : ""}</td>
+    ${cols.map(f => { if (!formAppliesTo(f, p)) return `<td class="stc stx"></td>`; const v = formVal(p.id, f.id); const tip = v ? (v.na ? "Not needed" : "Turned in" + (v.d ? " " + prettyDate(v.d) : "")) : "Not turned in";
+      return `<td class="stc"><button class="stb ${v?(v.na?"na":"on"):""}" ${ed?"":"disabled"} data-fst="${esc(p.id)}|${esc(f.id)}" title="${esc(tip)}">${v?(v.na?"—":"✓"):""}${v&&v.d&&!v.na?`<small>${esc(nice(v.d))}</small>`:""}</button></td>`; }).join("")}
+    <td style="white-space:nowrap;font-weight:600;${a===b?"color:#2d6b14":""}">${a}/${b}</td></tr>`; }).join("");
+  return h + `</tbody></table></div>`;
+}
+function formsSetup(){
+  let list = teamForms().map(f => Object.assign({}, f));
+  if (!list.length) list = FORM_SUGGEST.map(([name, desc], i) => ({ id: "f" + uid(), name, desc, url: "", appliesTo: "student", ord: i }));
+  const removed = ((S.forms && S.forms.list) || []).filter(f => f && f.removed);
+  openModal(`<h3>Team forms setup</h3>
+    <p class="muted" style="margin-top:0">Forms every person needs to turn in. Paste a link to the blank copy of each (Google Drive, the district site, etc. — make sure it's shared so anyone with the link can view). Signed-in students see their own forms and status on the Roster tab, and the blank copies are public at <a href="${esc(formsPublicUrl())}" target="_blank" rel="noopener">${esc(formsPublicUrl())}</a> — no sign-in needed.</p>
+    <div id="fsList"></div>
+    <button class="btn sm" id="fsAdd">+ Add form</button>
+    <div class="acts"><span class="sp"></span><button class="btn" data-no>Cancel</button><button class="btn pri" data-yes>Save forms</button></div>`, m => {
+    const box = m.querySelector("#fsList");
+    const pull = () => box.querySelectorAll("[data-fi]").forEach(r => { const f = list[+r.dataset.fi]; r.querySelectorAll("[data-k]").forEach(el => f[el.dataset.k] = el.value); });
+    const draw = () => {
+      box.innerHTML = list.map((f, i) => `<div class="panel" data-fi="${i}" style="padding:8px;margin-bottom:8px">
+        <div class="row" style="gap:6px;align-items:center;margin:0 0 6px"><input type="text" data-k="name" value="${esc(f.name||"")}" placeholder="Form name" style="flex:2;font-weight:600">
+          <select data-k="appliesTo" style="width:auto">${FORM_FOR.map(([k,l]) => `<option value="${k}" ${(f.appliesTo||"student")===k?"selected":""}>${l}</option>`).join("")}</select>
+          <button class="btn sm" data-up="${i}" title="Move up" ${i?"":"disabled"}>↑</button><button class="btn sm warn" data-rm="${i}" title="Remove">×</button></div>
+        <input type="text" data-k="url" value="${esc(f.url||"")}" placeholder="Link to the blank form (https://…)" style="margin-bottom:6px">
+        <input type="text" data-k="desc" value="${esc(f.desc||"")}" placeholder="Short note (optional) — e.g. who signs it, where to turn it in"></div>`).join("") || `<div class="muted">No forms. Add one below.</div>`;
+      box.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { pull(); const [f] = list.splice(+b.dataset.rm, 1); if (S.forms && (S.forms.list||[]).some(x => x.id === f.id)) removed.push(Object.assign({}, f, { removed: true })); draw(); });
+      box.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { pull(); const i = +b.dataset.up; [list[i-1], list[i]] = [list[i], list[i-1]]; draw(); });
+    };
+    draw();
+    m.querySelector("#fsAdd").onclick = () => { pull(); list.push({ id: "f" + uid(), name: "", url: "", desc: "", appliesTo: "student" }); draw(); const ins = box.querySelectorAll('[data-k="name"]'); ins[ins.length-1].focus(); };
+    m.querySelector("[data-no]").onclick = closeModal;
+    m.querySelector("[data-yes]").onclick = async () => {
+      pull();
+      const bad = list.find(f => f.url && f.url.trim() && !safeUrl(f.url)); if (bad) { toast(`"${bad.name || "A form"}" link must start with https://`); return; }
+      const out = list.filter(f => (f.name||"").trim()).map((f, i) => ({ id: f.id, name: f.name.trim(), url: (f.url||"").trim(), desc: (f.desc||"").trim(), appliesTo: f.appliesTo || "student", ord: i }));
+      if (await setDoc("public/forms", { list: [...out, ...removed], at: Date.now(), by: S.me.id || null })) { closeModal(); toast("Forms saved"); }
+    };
+  });
+}
+
 function vRoster(s){
   const u = S.ui; if (!u.rRole) u.rRole = "all";
   let ps = seasonPeople(s.id);
@@ -1416,14 +1503,15 @@ function vRoster(s){
     <div class="seg">${[["all","All"],...PROLES].map(([k,l])=>`<button data-rr="${k}" class="${u.rRole===k?"on":""}">${esc(l.split(" /")[0])}s <span class="muted" style="font-weight:500">${cnt[k]||0}</span></button>`).join("").replace("Alls","All")}</div>
     <input type="text" id="rQ" placeholder="Search…" value="${esc(u.rQ||"")}" style="width:160px"><span style="flex:1"></span>
     ${isMentor() && prev && prevCount ? `<button class="btn" id="copyPrev">Copy ${prevCount} from ${esc(prev.name||prev.id)}</button>` : ""}
-    ${isMentor() && canWrite() ? `<button class="btn" id="grantAll">🔑 Sign-in access…</button><button class="btn pri" id="addP">+ Person</button>` : ""}</div>
-    ${isMentor() ? "" : `<div class="muted" style="margin:-4px 0 10px;font-size:12px">🔒 Roster details are visible to mentors only.</div>`}`;
+    ${isMentor() && canWrite() ? `<button class="btn" id="formsSetup">📋 Forms setup</button><button class="btn" id="grantAll">🔑 Sign-in access…</button><button class="btn pri" id="addP">+ Person</button>` : ""}</div>
+    ${isMentor() ? `<div class="seg" style="margin:-4px 0 10px">${[["cards","People"],["forms","📋 Forms checklist"]].map(([k,l]) => `<button data-rv="${k}" class="${(u.rView||"cards")===k?"on":""}">${l}</button>`).join("")}</div>` : myFormsPanel(s) + `<div class="muted" style="margin:-4px 0 10px;font-size:12px">🔒 Roster details are visible to mentors only.</div>`}`;
   if (!ps.length) return h + `<div class="empty">No one on the ${esc(s.name||s.id)} roster yet.${isMentor()?" Add students and mentors — they'll be available in Event Planning for transit, food and permission slips.":""}</div>`;
   const M = isMentor();
+  if (M && u.rView === "forms") return h + rosterForms(s, ps);
   h += `<div class="rgrid">` + ps.map(p => `<div class="pcard ${M?"":"locked"}" ${M?`data-pp="${esc(p.id)}"`:""}>${avatar(p, 72)}
       <div class="pc-b"><div class="pc-n">${esc(p.name)}</div>
       <div class="pc-m"><span class="pill rp-${esc(p.role||"student")}">${esc((PROLES.find(r=>r[0]===(p.role||"student"))||[])[1]||"")}</span>${M&&p.grade?`<span>${esc(p.grade)}</span>`:""}${M&&p.subteam?`<span>${esc(p.subteam)}</span>`:""}</div>
-      ${M ? `${accessOf(p.email)?`<div class="hl" style="color:#3b6d11">🔑 Can sign in</div>`:""}${real(p.allergies)?`<div class="hl al">⚠ ${esc(p.allergies)}</div>`:""}${real(p.dietary)?`<div class="hl dt">🍽 ${esc(p.dietary)}</div>`:""}${real(p.medical)?`<div class="hl md">✚ Medical note</div>`:""}` : ""}
+      ${M ? `${accessOf(p.email)?`<div class="hl" style="color:#3b6d11">🔑 Can sign in</div>`:""}${(([a,b]) => b ? `<div class="hl" style="color:${a===b?"#3b6d11":"#9b1c14"}">📋 ${a===b?"All forms in":`${a}/${b} forms in`}</div>` : "")(formProg(p))}${real(p.allergies)?`<div class="hl al">⚠ ${esc(p.allergies)}</div>`:""}${real(p.dietary)?`<div class="hl dt">🍽 ${esc(p.dietary)}</div>`:""}${real(p.medical)?`<div class="hl md">✚ Medical note</div>`:""}` : ""}
       </div></div>`).join("") + `</div>`;
   return h;
 }
@@ -1431,6 +1519,14 @@ binders.roster = (root, s) => {
   root.querySelectorAll("[data-rr]").forEach(b => b.onclick = () => { S.ui.rRole = b.dataset.rr; render(); });
   const q = $("#rQ", root); q.oninput = () => { S.ui.rQ = q.value; clearTimeout(q._t); q._t = setTimeout(() => { render(); setTimeout(() => { const n = $("#rQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 20); }, 250); };
   const a = $("#addP", root); if (a) a.onclick = () => editPerson(null, s);
+  root.querySelectorAll("#formsSetup, #formsSetup2").forEach(b => b.onclick = formsSetup);
+  root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => { S.ui.rView = b.dataset.rv; render(); });
+  const fm = $("#fMissing", root); if (fm) fm.onchange = () => { S.ui.fMissing = fm.checked; render(); };
+  root.querySelectorAll("[data-fst]").forEach(b => b.onclick = async e => {
+    e.stopPropagation(); const [pid, fid] = b.dataset.fst.split("|"); const p = S.data.people.find(x => x.id === pid); if (!p) return;
+    const v = formVal(pid, fid);
+    await setFormVal(p, fid, !v ? { d: todayStr, by: S.me.id || null } : !v.na ? { na: true, by: S.me.id || null } : null);
+  });
   const ga = $("#grantAll", root); if (ga) ga.onclick = () => {
     const all = seasonPeople(s.id);
     const can = all.filter(p => validEmail(p.email) && !accessOf(p.email));
@@ -1450,7 +1546,7 @@ binders.roster = (root, s) => {
       }; }
     });
   };
-  root.querySelectorAll("[data-pp]").forEach(c => c.onclick = () => editPerson(S.data.people.find(p => p.id === c.dataset.pp), s));
+  root.querySelectorAll("[data-pp]").forEach(c => c.onclick = e => { e.preventDefault(); editPerson(S.data.people.find(p => p.id === c.dataset.pp), s); });
   const cp = $("#copyPrev", root); if (cp) cp.onclick = () => {
     const prev = seasons().filter(x => x.id !== s.id && (x.year||0) < (s.year||0))[0];
     const list = seasonPeople(prev.id); const have = new Set(seasonPeople(s.id).map(p => (p.name||"").toLowerCase()));
@@ -1496,6 +1592,7 @@ function editPerson(p, s){
       if (v.email) v.email = String(v.email).trim();
       const id = await save("people", p?.id, Object.assign({ season: s.id }, v));
       if (!id) return false;
+      const fd0 = formDoc(id); if (fd0 && (fd0.email !== normEmail(v.email) || fd0.name !== v.name)) await save("formStatus", id, { email: normEmail(v.email), name: v.name || "" });
       if (!lockAcc) {
         try {
           const now = accessOf(v.email);
@@ -2065,7 +2162,8 @@ function bar(spent, planned, kind){
 // sync helpers: purchases -> expense transactions, sponsors -> income transactions
 async function syncPurchaseTxn(pid, p0){
   const p = p0 || S.data.purchases.find(x => x.id === pid); if (!p) return;
-  const ex = live(S.data.txns).find(x => x.purchaseId === pid);
+  const exs = live(S.data.txns).filter(x => x.purchaseId === pid), ex = exs[0];
+  for (const d of exs.slice(1)) await save("txns", d.id, { archived: true, archivedBy: S.me.id || null, archivedAt: Date.now() });
   const total = (num(p.qty) || 1) * num(p.unitCost);
   const counts = !p.archived && (p.status === "ordered" || p.status === "received") && total > 0;
   if (!counts) { if (ex) await save("txns", ex.id, { archived: true, archivedBy: S.me.id || null, archivedAt: Date.now() }); return; }
@@ -2075,11 +2173,49 @@ async function syncPurchaseTxn(pid, p0){
 }
 async function syncSponsorTxn(sp){
   if (sp.noTxn) return;
-  const ex = live(S.data.txns).find(x => x.sponsorId === sp.id);
+  const exs = live(S.data.txns).filter(x => x.sponsorId === sp.id), ex = exs[0];
+  for (const d of exs.slice(1)) await save("txns", d.id, { archived: true, archivedBy: S.me.id || null, archivedAt: Date.now() });
   const amt = num(sp.received);
   if (sp.archived || sp.stage !== "received" || amt <= 0) { if (ex) await save("txns", ex.id, { archived: true, archivedBy: S.me.id || null, archivedAt: Date.now() }); return; }
-  const cat = (sp.kind === "foundation" ? findCat(sp.season, "income", /grant/i) : null)?.id || (findCat(sp.season, "income", /sponsor/i) || {}).id || "";
+  const cat = (sp.isGrant || sp.kind === "foundation" ? findCat(sp.season, "income", /grant/i) : null)?.id || (findCat(sp.season, "income", /sponsor/i) || {}).id || "";
   await save("txns", ex?.id, { season: sp.season, type: "income", amount: amt, category: ex?.category || cat, description: "Sponsorship — " + (sp.name || ""), vendor: sp.name || "", date: sp.receivedDate || ex?.date || todayStr, sponsorId: sp.id, method: ex?.method || "check" });
+}
+
+// Cross-check: every Received sponsor and every On Order / Received purchase should have exactly one
+// matching transaction, and no transaction should point at something that no longer counts.
+function finSyncIssues(s){
+  const tx = txns(s.id), out = [];
+  const close = (a, b) => Math.abs(num(a) - num(b)) < 0.005;
+  for (const sp of sponsors(s.id)) {
+    if (sp.noTxn) continue;
+    const want = sp.stage === "received" && num(sp.received) > 0, ts = tx.filter(t => t.sponsorId === sp.id);
+    if (want && !ts.length) out.push({ kind: "sp", id: sp.id, what: `${sp.name}: received ${money(sp.received)} but not in Transactions` });
+    else if (want && (ts.length > 1 || !close(ts[0].amount, sp.received))) out.push({ kind: "sp", id: sp.id, what: `${sp.name}: card says ${money(sp.received)}, Transactions say ${money(ts.reduce((a, t) => a + num(t.amount), 0))}` });
+    else if (!want && ts.length) out.push({ kind: "sp", id: sp.id, what: `${sp.name}: not Received, but still counted as income` });
+  }
+  for (const p of live(S.data.purchases).filter(p => p.season === s.id)) {
+    const amt = (num(p.qty) || 1) * num(p.unitCost), want = (p.status === "ordered" || p.status === "received") && amt > 0, ts = tx.filter(t => t.purchaseId === p.id);
+    if (want && !ts.length) out.push({ kind: "p", id: p.id, what: `${p.item}: ${money(amt)} on order/received but not in Transactions` });
+    else if (want && (ts.length > 1 || !close(ts[0].amount, amt))) out.push({ kind: "p", id: p.id, what: `${p.item}: purchase is ${money(amt)}, Transactions say ${money(ts.reduce((a, t) => a + num(t.amount), 0))}` });
+    else if (!want && ts.length) out.push({ kind: "p", id: p.id, what: `${p.item}: not ordered, but still counted as spending` });
+  }
+  for (const t of tx) {
+    if (t.sponsorId) { const sp = S.data.sponsors.find(y => y.id === t.sponsorId); if (!sp || sp.archived || sp.noTxn || sp.season !== s.id) out.push({ kind: "tx", id: t.id, what: `${t.description || "Sponsor income"} (${money(t.amount)}): its sponsor card is gone, in another season, or marked as imported history` }); }
+    if (t.purchaseId) { const p = S.data.purchases.find(y => y.id === t.purchaseId); if (!p || p.archived || p.season !== s.id) out.push({ kind: "tx", id: t.id, what: `${t.description || "Purchase"} (${money(t.amount)}): its purchase is gone or in another season` }); }
+  }
+  return out;
+}
+async function fixFinSync(s){
+  const iss = finSyncIssues(s);
+  for (const i of iss) {
+    if (i.kind === "sp") { const sp = S.data.sponsors.find(y => y.id === i.id); if (sp) await syncSponsorTxn(sp); }
+    else if (i.kind === "p") await syncPurchaseTxn(i.id);
+    else if (i.kind === "tx") { const t = S.data.txns.find(y => y.id === i.id); const src = t.sponsorId ? S.data.sponsors.find(y => y.id === t.sponsorId) : S.data.purchases.find(y => y.id === t.purchaseId);
+      if (src && !src.archived && !src.noTxn) { if (t.sponsorId) await syncSponsorTxn(src); else await syncPurchaseTxn(src.id); }
+      else await save("txns", t.id, { archived: true, archivedBy: S.me.id || null, archivedAt: Date.now() }); }
+  }
+  const left = finSyncIssues(s).length;
+  toast(left ? `Fixed ${iss.length - left}; ${left} still need a look` : `Fixed ${iss.length} — Transactions now match the sponsor board and Purchases`);
 }
 
 function vFinance(s){
@@ -2111,9 +2247,13 @@ function fDash(s){
   const C = cmpSeason(s); const CT = C ? finTotals(C) : null;
   const cmpAmt = (kind, name) => { if (!C) return 0; const ids = new Set(cats(C.id, kind).filter(c => (c.name||"").toLowerCase() === (name||"").toLowerCase()).map(c => c.id)); return CT.tx.filter(x => x.type === kind && ids.has(x.category)).reduce((a, x) => a + num(x.amount), 0); };
   const vs = (cur, old) => C ? `<small class="cmpv">${esc(C.name||C.id)}: ${money(old)}</small>` : "";
-  let h = `<div class="toolbar" style="margin-bottom:8px"><span style="flex:1"></span><label class="muted" style="font-weight:600">Compare with <select id="finCmp" style="width:auto;display:inline-block;margin-left:4px"><option value="">Off</option>${seasons().filter(x => x.id !== s.id).map(o => `<option value="${esc(o.id)}" ${C&&C.id===o.id?"selected":""}>${esc(o.name||o.id)}</option>`).join("")}</select></label></div>
+  const iss = finSyncIssues(s);
+  let h = (iss.length ? `<div class="panel" style="border-color:#e2a400;background:#fffaeb;margin-bottom:10px"><div class="phead"><h3>⚠ ${iss.length} item${iss.length===1?"":"s"} out of sync with Transactions</h3>${canFinEdit() || canSpEdit() ? `<button class="btn pri sm" id="finFix">Fix ${iss.length===1?"it":"them"}</button>` : ""}</div>
+    <div class="muted" style="font-size:12px">The totals below come from Transactions. These sponsor cards or purchases don't match what's recorded there:</div>
+    <ul style="margin:6px 0 0;padding-left:18px;font-size:13px">${iss.slice(0, 12).map(i => `<li>${esc(i.what)}</li>`).join("")}${iss.length > 12 ? `<li class="muted">…and ${iss.length - 12} more</li>` : ""}</ul></div>` : "") +
+  `<div class="toolbar" style="margin-bottom:8px"><span style="flex:1"></span><label class="muted" style="font-weight:600">Compare with <select id="finCmp" style="width:auto;display:inline-block;margin-left:4px"><option value="">Off</option>${seasons().filter(x => x.id !== s.id).map(o => `<option value="${esc(o.id)}" ${C&&C.id===o.id?"selected":""}>${esc(o.name||o.id)}</option>`).join("")}</select></label></div>
   <div class="ftiles">
-    <div class="ftile"><span>Income received</span><b class="pos">${money(T.inc)}</b>${T.plannedInc?`<small>of ${money(T.plannedInc)} goal · ${pct(T.inc,T.plannedInc)}%</small>`:""}${vs(T.inc, CT?.inc)}</div>
+    <div class="ftile"><span>Income received</span><b class="pos">${money(T.inc)}</b>${T.plannedInc?`<small>of ${money(T.plannedInc)} goal · ${pct(T.inc,T.plannedInc)}%</small>`:""}${(v => v ? `<small>${money(v)} from sponsors &amp; grants</small>` : "")(T.tx.filter(x => x.type === "income" && x.sponsorId).reduce((a, x) => a + num(x.amount), 0))}${vs(T.inc, CT?.inc)}</div>
     <div class="ftile"><span>Spent</span><b>${money(T.exp)}</b>${T.plannedExp?`<small>of ${money(T.plannedExp)} budget · ${pct(T.exp,T.plannedExp)}%</small>`:""}${vs(T.exp, CT?.exp)}</div>
     <div class="ftile"><span>Cash on hand</span><b class="${T.start+T.inc-T.exp<0?"neg":"pos"}">${money(T.start + T.inc - T.exp)}</b><small>${T.start?`${money(T.start)} carried in · `:""}net this season ${money(T.inc - T.exp)}</small></div>
     <div class="ftile"><span>Committed, not yet received</span><b>${money(T.committed)}</b><small>${(k => k + " sponsor" + (k===1?"":"s"))(T.sps.filter(x=>x.stage==="committed").length)}</small></div>
@@ -2197,10 +2337,10 @@ function fSponsors(s){
   let sps = sponsors(s.id);
   if (u.spQ) { const q = u.spQ.toLowerCase(); sps = sps.filter(x => ((x.name||"")+" "+(x.contactName||"")+" "+(x.owner||"")).toLowerCase().includes(q)); }
   const all = sponsors(s.id); const DM = donorMap();
-  const recv = all.reduce((a, x) => a + num(x.received), 0);
+  const recvL = all.filter(x => x.stage === "received"), recv = recvL.reduce((a, x) => a + num(x.received), 0);
   const comm = all.filter(x => x.stage === "committed").reduce((a, x) => a + (num(x.committed) || num(x.ask)), 0);
-  const reached = all.filter(x => x.stage !== "prospect").length, won = all.filter(x => ["committed","received"].includes(x.stage)).length;
-  let h = `<div class="toolbar"><div class="stat"><b>${money(recv)}</b><span>received</span></div><div class="stat"><b>${money(comm)}</b><span>committed</span></div><div class="stat"><b>${reached ? pct(won, reached) : 0}%</b><span>of reached-out said yes (${won}/${reached})</span></div>
+  const reached = all.filter(x => (x.stage || "prospect") !== "prospect").length, won = all.filter(x => ["committed","received"].includes(x.stage)).length;
+  let h = `<div class="toolbar"><div class="stat" title="Sum of the Received column (${recvL.length} card${recvL.length===1?"":"s"})"><b>${money(recv)}</b><span>received</span></div><div class="stat"><b>${money(comm)}</b><span>committed</span></div><div class="stat"><b>${reached ? pct(won, reached) : 0}%</b><span>of reached-out said yes (${won}/${reached})</span></div>
     <input type="text" id="spQ" placeholder="Search sponsors…" value="${esc(u.spQ||"")}" style="width:180px"><label class="muted" style="font-size:12px"><input type="checkbox" id="spDec" ${u.spDec?"checked":""}> Show declined</label><span style="flex:1"></span>
     ${ed?`<button class="btn pri" id="addSp">+ Sponsor / prospect</button>`:""}</div>
     <div class="board spboard">`;
@@ -2403,6 +2543,7 @@ binders.finance = (root, s) => {
   root.querySelectorAll("[data-tx]").forEach(r => r.onclick = e => { if (e.target.tagName === "IMG") return; editTxn(S.data.txns.find(x => x.id === r.dataset.tx), s); });
   root.querySelectorAll("[data-newtx]").forEach(b => b.onclick = () => editTxn(null, s, b.dataset.newtx));
   root.querySelectorAll("[data-txt]").forEach(b => b.onclick = () => { S.ui.txType = b.dataset.txt; render(); });
+  const ff = $("#finFix", root); if (ff) ff.onclick = async () => { ff.disabled = true; ff.textContent = "Fixing…"; await fixFinSync(s); render(); };
   const fc = $("#finCmp", root); if (fc) fc.onchange = () => { S.ui.finCmpBy = S.ui.finCmpBy || {}; S.ui.finCmpBy[s.id] = fc.value; render(); };
   const sb = $("#startBal", root); if (sb) sb.onchange = () => save("seasons", s.id, { startBalance: sb.value.trim() === "" ? null : num(sb.value) });
   const tc = $("#txCat", root); if (tc) tc.onchange = () => { S.ui.txCat = tc.value || null; render(); };
@@ -2553,7 +2694,7 @@ async function exportAll(btn, msg){
     say("Gathering data…");
     const out = { exportedAt: new Date().toISOString(), source: location.hostname || "graffiti-manager", me: S.me.id, collections: {}, docs: {}, names: {}, photos: {} };
     for (const c of Object.keys(S.data)) out.collections[c] = S.data[c];
-    out.docs["config/settings"] = S.settings || {}; out.docs["config/eventTemplate"] = S.tpl || null; out.docs["admin_roles/team"] = S.roles || { mentors: [] };
+    out.docs["config/settings"] = S.settings || {}; out.docs["config/eventTemplate"] = S.tpl || null; if (S.forms) out.docs["public/forms"] = S.forms; out.docs["admin_roles/team"] = S.roles || { mentors: [] };
     const ids = new Set(); const walk = (v, k) => { if (Array.isArray(v)) v.forEach(x => walk(x, k)); else if (v && typeof v === "object") Object.entries(v).forEach(([kk, vv]) => walk(vv, kk)); else if (typeof v === "string" && (k === "photos" || k === "photo") && /^[0-9a-f]{32}$/.test(v)) ids.add(v); };
     walk(out.collections); walk(out.docs);
     const people = new Set(); const walkIds = v => { if (Array.isArray(v)) v.forEach(walkIds); else if (v && typeof v === "object") Object.values(v).forEach(walkIds); else if (typeof v === "string" && /^u_[A-Za-z0-9_-]{10,}$/.test(v)) people.add(v); };
@@ -2659,6 +2800,7 @@ async function boot(){
   }
   db.doc("config/settings").onSnapshot(d => { S.settings = d.exists ? d.data() : {}; render(); }, onErr);
   db.doc("config/eventTemplate").onSnapshot(d => { S.tpl = d.exists ? d.data() : null; render(); }, onErr);
+  db.doc("public/forms").onSnapshot(d => { S.forms = d.exists ? d.data() : null; render(); }, onErr);
   db.doc("admin_roles/team").onSnapshot(d => { S.roles = d.exists ? d.data() : { mentors: [] }; updateRole(); render(); }, onErr);
 }
 function updateRole(){ S.me.mentor = S.me.owner || (!!S.me.id && (S.roles.mentors||[]).includes(S.me.id)); }
