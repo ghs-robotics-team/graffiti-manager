@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Graffiti — Team forms</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#1b1b1f;color:#222;font:15px/1.45 Inter,system-ui,sans-serif;display:flex;justify-content:center;padding:28px 16px}
+  .card{background:#fff;border-radius:14px;max-width:640px;width:100%;padding:28px 26px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+  .logo{font-weight:900;letter-spacing:.12em;font-size:13px;color:#7a3cff}
+  h1{margin:4px 0 6px;font-size:24px}
+  .mut{color:#6b7178;font-size:14px}
+  .f{border:1px solid #dde1e5;border-radius:10px;padding:12px 14px;margin:10px 0;display:flex;gap:12px;align-items:center}
+  .f div{flex:1}.f b{display:block}.f small{color:#6b7178}
+  .f a{background:#5e9a1c;color:#fff;text-decoration:none;padding:7px 12px;border-radius:8px;font-weight:600;white-space:nowrap}
+  .f span.none{color:#9aa0a6;font-size:13px;white-space:nowrap}
+  .tag{display:inline-block;font-size:11px;background:#eceeea;border-radius:99px;padding:1px 8px;margin-left:6px;font-weight:500;color:#4a5057}
+  .foot{margin-top:18px;font-size:13px}.foot a{color:#5e9a1c}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">GRAFFITI</div>
+  <h1>Team forms</h1>
+  <p class="mut">Blank copies of the forms every team member needs to turn in. Print or fill them out, get the signatures, and turn them in to a mentor.</p>
+  <div id="list"><p class="mut">Loading…</p></div>
+  <p class="foot"><a href="./">Team members: sign in to the Build Season Manager</a> to see which of your forms are already turned in.</p>
+</div>
+<script src="config.js?v=dev"></script>
+<script src="supabase.min.js?v=dev"></script>
+<script>
+(async function(){
+  const box = document.getElementById("list");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = u => /^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "";
+  const WHO = { student: "Students", mentor: "Mentors", chaperone: "Chaperones / parents", all: "Everyone" };
+  try {
+    const C = window.GRAFFITI_CONFIG || {};
+    const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { auth: { persistSession: false } });
+    const { data, error } = await sb.from("docs").select("data").eq("col", "public").eq("id", "forms");
+    if (error) throw error;
+    const list = ((data && data[0] && data[0].data && data[0].data.list) || []).filter(f => f && f.name && !f.removed).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+    if (!list.length) { box.innerHTML = `<p class="mut">No forms have been posted yet. Check back soon.</p>`; return; }
+    const multi = new Set(list.map(f => f.appliesTo || "student")).size > 1;
+    box.innerHTML = list.map(f => `<div class="f"><div><b>${esc(f.name)}${multi ? `<span class="tag">${esc(WHO[f.appliesTo || "student"] || "")}</span>` : ""}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ""}</div>
+      ${safeUrl(f.url) ? `<a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">Open form ↗</a>` : `<span class="none">Link coming soon</span>`}</div>`).join("");
+  } catch (e) {
+    box.innerHTML = `<p class="mut">Couldn't load the forms right now (${esc(e.message || e)}). Try again in a minute.</p>`;
+  }
+})();
+</script>
+</body>
+</html>

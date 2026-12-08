@@ -102,8 +102,9 @@ declare
   s_old  text := old_d ->> 'season';
   s_new  text := new_d ->> 'season';
 begin
-  -- Settings, roster and the legacy-name map are mentor-only.
-  if c in ('config','people','people_private','legacy') then return false; end if;
+  -- Settings, roster, the legacy-name map, the public team-forms list and
+  -- who turned in which form are mentor-only.
+  if c in ('config','people','people_private','legacy','public','formStatus') then return false; end if;
 
   if c = 'seasons'    and not perm('studentsEditSeason')   then return false; end if;
   if c = 'events'     and not perm('studentsEditEvents')   then return false; end if;
@@ -148,9 +149,16 @@ drop policy if exists docs_read on public.docs;
 create policy docs_read on public.docs for select to authenticated using (
   is_member() and (
     is_mentor()
-    or (col not in ('people_private','txns','sponsors','budgetCats'))
+    or (col not in ('people_private','txns','sponsors','budgetCats','formStatus'))
     or (col in ('txns','sponsors','budgetCats') and perm('studentsSeeFinance'))
+    -- a person's own form checklist (matched by the email on their roster card)
+    or (col = 'formStatus' and lower(data ->> 'email') = lower(auth.jwt() ->> 'email'))
   ));
+
+-- The "public" collection (blank team forms) can be read without signing in,
+-- for the forms.html page. Nothing else is visible to signed-out visitors.
+drop policy if exists docs_public_read on public.docs;
+create policy docs_public_read on public.docs for select to anon, authenticated using (col = 'public');
 
 -- Write rules: members may insert/update; the student rules are checked by
 -- the trigger below, which can see both the old and the new version.
@@ -208,6 +216,7 @@ create policy team_write on public.team_members for all to authenticated
 --     (works whether or not "grant API access to new tables" is on)
 -- =====================================================================
 revoke all on public.docs, public.team_members from anon;
+grant select on public.docs to anon;   -- limited to col = 'public' by docs_public_read
 grant select, insert, update, delete on public.docs, public.team_members to authenticated;
 revoke execute on function public.claim_membership(), public.doc_update(text, text, jsonb) from public, anon;
 grant execute on function public.claim_membership(), public.doc_update(text, text, jsonb) to authenticated;
