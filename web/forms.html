@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Team Graffiti — Team forms</title>
+<link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
 <style>
   *{box-sizing:border-box}
   body{margin:0;background:#1b1b1f;color:#222;font:15px/1.45 Inter,system-ui,sans-serif;display:flex;justify-content:center;padding:28px 16px}
@@ -44,7 +47,7 @@
     if (!list.length) { box.innerHTML = `<p class="mut">No forms have been posted yet. Check back soon.</p>`; return; }
     const multi = new Set(list.map(f => f.appliesTo || "student")).size > 1;
     box.innerHTML = list.map(f => `<div class="f"><div><b>${esc(f.name)}${multi ? `<span class="tag">${esc(WHO[f.appliesTo || "student"] || "")}</span>` : ""}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ""}</div>
-      ${safeUrl(f.url) ? `<a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">Open form ↗</a>` : `<span class="none">Link coming soon</span>`}</div>`).join("");
+      ${safeUrl(f.url) ? `<a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${f.kind === "dues" ? "Dues info ↗" : "Open form ↗"}</a>` : (f.kind === "dues" ? `<span class="none">Ask a coach</span>` : `<span class="none">Link coming soon</span>`)}</div>`).join("");
   } catch (e) {
     box.innerHTML = `<p class="mut">Couldn't load the forms right now (${esc(e.message || e)}). Try again in a minute.</p>`;
   }

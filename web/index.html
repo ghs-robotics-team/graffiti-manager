@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Graffiti Build Season Manager</title>
+<link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+<meta name="theme-color" content="#23272b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
 <style>
@@ -363,7 +367,7 @@ th.cmpc{color:#7b5bc9!important}
 .sttable td.stc{text-align:center;padding:4px}.sttable td.stx{background:repeating-linear-gradient(45deg,#fafbf9,#fafbf9 4px,#f0f2ee 4px,#f0f2ee 8px)}
 .stb{width:52px;min-height:30px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;font-weight:700;font-size:14px;line-height:1.05;padding:2px}
 .stb small{display:block;font-size:9.5px;font-weight:500;color:var(--mut)}
-.stb.on{background:#e3f3d2;border-color:#8cc63f;color:#2d6b14}.stb.na{background:#f3f4f2;color:#9aa0a6}
+.stb.on{background:#e3f3d2;border-color:#8cc63f;color:#2d6b14}.stb.coach{background:#e6f0fb;border-color:#7fb0e0;color:#1d5a96}.stb.na{background:#f3f4f2;color:#9aa0a6}
 .gst{display:inline-block;font-size:11.5px;font-weight:600;border-radius:5px;padding:1px 7px;background:var(--off)}
 .g-proposal,.g-talking,.g-contacted{background:#dcecf8;color:#1f5f8f}.g-committed{background:#e3f3d2;color:#2d6b14}.g-received{background:#2d6b14;color:#fff}.g-declined{background:#fde2e0;color:#9b1c14}
 .hchip{display:inline-block;font-size:11.5px;border-radius:5px;padding:1px 6px;background:var(--off);color:var(--ink2);text-decoration:none;white-space:nowrap;margin:1px 0}
@@ -1408,12 +1412,28 @@ const hasHealth = p => !!(real(p.allergies) || real(p.dietary) || real(p.medical
 // Form list: docs public/forms (readable without signing in, so forms.html can show blank copies).
 // Who turned what in: formStatus/<person id> — mentors + that person (matched by email) can read it.
 const FORM_FOR = [["student","Students"],["mentor","Mentors"],["chaperone","Chaperones / parents"],["all","Everyone"]];
+const FORM_KIND = [["form","Signed form"],["dues","Dues (paid / discussed with coaches)"]];
 const FORM_SUGGEST = [["Consent & Release form","Signed by the student and a parent/guardian"],["Code of Conduct","Team code of conduct, signed by the student and a parent/guardian"],["Safety Contract","Shop safety rules, signed before using tools"]];
 const teamForms = () => ((S.forms && S.forms.list) || []).filter(f => f && f.name && !f.removed).sort((a,b) => (a.ord||0)-(b.ord||0));
 const formAppliesTo = (f, p) => { const w = f.appliesTo || "student"; return w === "all" || w === (p.role || "student"); };
 const formsFor = p => teamForms().filter(f => formAppliesTo(f, p));
 const formDoc = pid => live(S.data.formStatus).find(x => x.id === pid);
 const formVal = (pid, fid) => ((formDoc(pid) || {}).items || {})[fid] || null;
+const isDues = f => f && f.kind === "dues";
+// label, short cell mark, pill colors for one checklist value
+function formState(f, v){
+  if (!v) return isDues(f) ? ["Not paid yet", "", "#fde2e0", "#9b1c14"] : ["Not turned in yet", "", "#fde2e0", "#9b1c14"];
+  if (v.na) return ["Not needed", "—", "#f3f4f2", "#7b828a"];
+  if (isDues(f) && v.s === "coach") return ["Discussed with coaches", "💬", "#e6f0fb", "#1d5a96"];
+  return [isDues(f) ? "✓ Paid" : "✓ Turned in", "✓", "#e3f3d2", "#2d6b14"];
+}
+function nextFormVal(f, v){
+  const by = S.me.id || null;
+  if (!v) return { d: todayStr, by };
+  if (v.na) return null;
+  if (isDues(f) && v.s !== "coach") return { d: todayStr, s: "coach", by };
+  return { na: true, by };
+}
 function formProg(p){ const fs = formsFor(p); return [fs.filter(f => formVal(p.id, f.id)).length, fs.length]; }
 const safeUrl = u => /^https?:\/\//i.test(String(u||"").trim()) ? String(u).trim() : "";
 async function setFormVal(p, fid, v){
@@ -1430,11 +1450,11 @@ function myFormsPanel(s){
   const fs = formsFor(me); if (!fs.length) return "";
   const items = (d && d.items) || {};
   const done = fs.filter(f => items[f.id]).length;
-  return `<div class="panel" style="margin-bottom:12px"><div class="phead"><h3>📋 My team forms</h3><span class="muted" style="font-size:12px">${done} of ${fs.length} turned in</span></div>
+  return `<div class="panel" style="margin-bottom:12px"><div class="phead"><h3>📋 My team forms</h3><span class="muted" style="font-size:12px">${done} of ${fs.length} done</span></div>
     <table class="ptable"><tbody>${fs.map(f => { const v = items[f.id];
       return `<tr><td><b>${esc(f.name)}</b>${f.desc?`<div class="muted" style="font-size:12px">${esc(f.desc)}</div>`:""}</td>
-      <td style="white-space:nowrap">${safeUrl(f.url)?`<a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">Blank form ↗</a>`:'<span class="muted">No link yet</span>'}</td>
-      <td style="white-space:nowrap">${v ? (v.na ? '<span class="pill" style="background:#f3f4f2;color:#7b828a">Not needed</span>' : `<span class="pill" style="background:#e3f3d2;color:#2d6b14">✓ Turned in${v.d?" "+esc(nice(v.d)):""}</span>`) : '<span class="pill" style="background:#fde2e0;color:#9b1c14">Not turned in yet</span>'}</td></tr>`; }).join("")}</tbody></table>
+      <td style="white-space:nowrap">${safeUrl(f.url)?`<a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${isDues(f)?"Dues info ↗":"Blank form ↗"}</a>`:'<span class="muted">No link yet</span>'}</td>
+      <td style="white-space:nowrap">${(([l,,bg,fg]) => `<span class="pill" style="background:${bg};color:${fg}">${esc(l)}${v&&v.d&&!v.na?" "+esc(nice(v.d)):""}</span>`)(formState(f, v))}</td></tr>`; }).join("")}</tbody></table>
     ${d ? "" : `<div class="muted" style="font-size:12px;margin-top:6px">A mentor checks these off when your signed copy is turned in.</div>`}</div>`;
 }
 function rosterForms(s, ps){
@@ -1448,13 +1468,13 @@ function rosterForms(s, ps){
   const cols = fs.filter(f => rows.some(p => formAppliesTo(f, p)));
   let h = `<div class="toolbar"><div class="stat"><b>${complete}/${ps.filter(p => formsFor(p).length).length}</b><span>have every form in</span></div>
     <label class="muted" style="font-size:12px"><input type="checkbox" id="fMissing" ${u.fMissing?"checked":""}> Only people missing forms</label><span style="flex:1"></span>
-    ${ed?'<span class="muted" style="font-size:12px">Click a box: ✓ turned in (dated today) → — not needed → blank</span>':""}</div>`;
+    ${ed?`<span class="muted" style="font-size:12px">Click a box: ✓ turned in / paid (dated today) →${cols.some(isDues)?" 💬 discussed with coaches (dues) →":""} — not needed → blank</span>`:""}</div>`;
   if (!rows.length) return h + `<div class="empty">${u.fMissing ? "Everyone has their forms in. 🎉" : "No one in this view needs these forms."}</div>`;
   h += `<div style="overflow:auto"><table class="ptable sttable"><thead><tr><th>Name</th>${cols.map(f => `<th class="stc">${esc(f.name)}${safeUrl(f.url)?`<br><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener" style="font-weight:500">blank ↗</a>`:""}</th>`).join("")}<th>Done</th></tr></thead><tbody>`;
   h += rows.map(p => { const [a,b] = formProg(p);
     return `<tr><td><a href="#" data-pp="${esc(p.id)}"><b>${esc(p.name)}</b></a> <span class="muted" style="font-size:11px">${esc(((PROLES.find(r=>r[0]===(p.role||"student"))||[])[1]||"").split(" /")[0])}</span>${M && !validEmail(p.email) && (p.role||"student")==="student" ? ' <span class="muted" style="font-size:11px" title="Add an email on their roster card so they can see their own forms">· no email</span>' : ""}</td>
-    ${cols.map(f => { if (!formAppliesTo(f, p)) return `<td class="stc stx"></td>`; const v = formVal(p.id, f.id); const tip = v ? (v.na ? "Not needed" : "Turned in" + (v.d ? " " + prettyDate(v.d) : "")) : "Not turned in";
-      return `<td class="stc"><button class="stb ${v?(v.na?"na":"on"):""}" ${ed?"":"disabled"} data-fst="${esc(p.id)}|${esc(f.id)}" title="${esc(tip)}">${v?(v.na?"—":"✓"):""}${v&&v.d&&!v.na?`<small>${esc(nice(v.d))}</small>`:""}</button></td>`; }).join("")}
+    ${cols.map(f => { if (!formAppliesTo(f, p)) return `<td class="stc stx"></td>`; const v = formVal(p.id, f.id); const [l, mk] = formState(f, v); const tip = l.replace(/^✓ /, "") + (v && v.d && !v.na ? " " + prettyDate(v.d) : "") + (ed ? (isDues(f) ? " — click: paid → discussed with coaches → not needed → blank" : " — click: turned in → not needed → blank") : "");
+      return `<td class="stc"><button class="stb ${v?(v.na?"na":v.s==="coach"?"coach":"on"):""}" ${ed?"":"disabled"} data-fst="${esc(p.id)}|${esc(f.id)}" title="${esc(tip)}">${mk}${v&&v.d&&!v.na?`<small>${esc(nice(v.d))}</small>`:""}</button></td>`; }).join("")}
     <td style="white-space:nowrap;font-weight:600;${a===b?"color:#2d6b14":""}">${a}/${b}</td></tr>`; }).join("");
   return h + `</tbody></table></div>`;
 }
@@ -1465,27 +1485,30 @@ function formsSetup(){
   openModal(`<h3>Team forms setup</h3>
     <p class="muted" style="margin-top:0">Forms every person needs to turn in. Paste a link to the blank copy of each (Google Drive, the district site, etc. — make sure it's shared so anyone with the link can view). Signed-in students see their own forms and status on the Roster tab, and the blank copies are public at <a href="${esc(formsPublicUrl())}" target="_blank" rel="noopener">${esc(formsPublicUrl())}</a> — no sign-in needed.</p>
     <div id="fsList"></div>
-    <button class="btn sm" id="fsAdd">+ Add form</button>
+    <button class="btn sm" id="fsAdd">+ Add form</button> ${teamForms().some(isDues) ? "" : `<button class="btn sm" id="fsDues">+ Add student dues</button>`}
     <div class="acts"><span class="sp"></span><button class="btn" data-no>Cancel</button><button class="btn pri" data-yes>Save forms</button></div>`, m => {
     const box = m.querySelector("#fsList");
     const pull = () => box.querySelectorAll("[data-fi]").forEach(r => { const f = list[+r.dataset.fi]; r.querySelectorAll("[data-k]").forEach(el => f[el.dataset.k] = el.value); });
     const draw = () => {
       box.innerHTML = list.map((f, i) => `<div class="panel" data-fi="${i}" style="padding:8px;margin-bottom:8px">
         <div class="row" style="gap:6px;align-items:center;margin:0 0 6px"><input type="text" data-k="name" value="${esc(f.name||"")}" placeholder="Form name" style="flex:2;font-weight:600">
+          <select data-k="kind" style="width:auto">${FORM_KIND.map(([k,l]) => `<option value="${k}" ${(f.kind||"form")===k?"selected":""}>${k==="dues"?"Dues":"Signed form"}</option>`).join("")}</select>
           <select data-k="appliesTo" style="width:auto">${FORM_FOR.map(([k,l]) => `<option value="${k}" ${(f.appliesTo||"student")===k?"selected":""}>${l}</option>`).join("")}</select>
           <button class="btn sm" data-up="${i}" title="Move up" ${i?"":"disabled"}>↑</button><button class="btn sm warn" data-rm="${i}" title="Remove">×</button></div>
-        <input type="text" data-k="url" value="${esc(f.url||"")}" placeholder="Link to the blank form (https://…)" style="margin-bottom:6px">
+        <input type="text" data-k="url" value="${esc(f.url||"")}" placeholder="${isDues(f)?"Link to dues info / how to pay (optional, https://…)":"Link to the blank form (https://…)"}" style="margin-bottom:6px">
         <input type="text" data-k="desc" value="${esc(f.desc||"")}" placeholder="Short note (optional) — e.g. who signs it, where to turn it in"></div>`).join("") || `<div class="muted">No forms. Add one below.</div>`;
       box.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { pull(); const [f] = list.splice(+b.dataset.rm, 1); if (S.forms && (S.forms.list||[]).some(x => x.id === f.id)) removed.push(Object.assign({}, f, { removed: true })); draw(); });
+      box.querySelectorAll('[data-k="kind"]').forEach(el => el.onchange = () => { pull(); draw(); });
       box.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { pull(); const i = +b.dataset.up; [list[i-1], list[i]] = [list[i], list[i-1]]; draw(); });
     };
     draw();
     m.querySelector("#fsAdd").onclick = () => { pull(); list.push({ id: "f" + uid(), name: "", url: "", desc: "", appliesTo: "student" }); draw(); const ins = box.querySelectorAll('[data-k="name"]'); ins[ins.length-1].focus(); };
+    const fd = m.querySelector("#fsDues"); if (fd) fd.onclick = () => { pull(); if (!list.some(isDues)) list.push({ id: "f" + uid(), name: "Student dues", url: "", desc: "Paid, or talk with a coach about options", appliesTo: "student", kind: "dues" }); fd.remove(); draw(); };
     m.querySelector("[data-no]").onclick = closeModal;
     m.querySelector("[data-yes]").onclick = async () => {
       pull();
       const bad = list.find(f => f.url && f.url.trim() && !safeUrl(f.url)); if (bad) { toast(`"${bad.name || "A form"}" link must start with https://`); return; }
-      const out = list.filter(f => (f.name||"").trim()).map((f, i) => ({ id: f.id, name: f.name.trim(), url: (f.url||"").trim(), desc: (f.desc||"").trim(), appliesTo: f.appliesTo || "student", ord: i }));
+      const out = list.filter(f => (f.name||"").trim()).map((f, i) => ({ id: f.id, name: f.name.trim(), url: (f.url||"").trim(), desc: (f.desc||"").trim(), appliesTo: f.appliesTo || "student", kind: f.kind === "dues" ? "dues" : "form", ord: i }));
       if (await setDoc("public/forms", { list: [...out, ...removed], at: Date.now(), by: S.me.id || null })) { closeModal(); toast("Forms saved"); }
     };
   });
@@ -1525,7 +1548,7 @@ binders.roster = (root, s) => {
   root.querySelectorAll("[data-fst]").forEach(b => b.onclick = async e => {
     e.stopPropagation(); const [pid, fid] = b.dataset.fst.split("|"); const p = S.data.people.find(x => x.id === pid); if (!p) return;
     const v = formVal(pid, fid);
-    await setFormVal(p, fid, !v ? { d: todayStr, by: S.me.id || null } : !v.na ? { na: true, by: S.me.id || null } : null);
+    await setFormVal(p, fid, nextFormVal(teamForms().find(f => f.id === fid), v));
   });
   const ga = $("#grantAll", root); if (ga) ga.onclick = () => {
     const all = seasonPeople(s.id);
