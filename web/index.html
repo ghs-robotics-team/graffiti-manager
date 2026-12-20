@@ -410,6 +410,43 @@ th.cmpc{color:#7b5bc9!important}
 #authGate button:disabled{opacity:.6}
 #authGate .ag-link{background:none;color:#7a3cff;padding:6px 0;font-weight:500}
 #authGate .ag-msg{color:#b00020;min-height:1em}
+
+/* goals & wins */
+.gsec{margin-bottom:16px}.gsec h3{font-size:15px;margin:6px 0 8px}
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
+.gcard{background:#fff;border:1px solid var(--line);border-left:5px solid var(--lime);border-radius:var(--r);padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.gcard:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.gcard.st-met{border-left-color:#f2a531;background:linear-gradient(#fff,#fffaf0)}
+.gcard.st-adjusted{border-left-color:var(--soft)}.gcard.st-dropped{opacity:.55;border-left-color:var(--oth)}
+.gtop{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px}
+.gwhen{margin-left:auto;font-size:11px}
+.gctl{font-weight:700;padding:2px 7px;border-radius:999px}
+.gctl.in{background:var(--lime-l);color:var(--lime-d)}.gctl.out{background:#fff1d6;color:#9a6200}
+.gtitle{font-size:15px;line-height:1.25}
+.gbar{height:7px;background:var(--off);border-radius:99px;overflow:hidden}.gbar i{display:block;height:100%;background:var(--lime);border-radius:99px}
+.st-met .gbar i{background:#f2a531}
+.gmeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
+.gup{color:var(--lime-d);font-weight:700}.gspark{margin-left:auto}
+.gsteps{display:flex;flex-direction:column;gap:2px;font-size:13px}.gsteps input{accent-color:var(--lime-d)}
+.gnudge{font-size:12px;background:#fff8e6;border-radius:6px;padding:5px 8px;color:#7a5200}
+.gfoot{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.gfoot .sp{flex:1}
+.gpar{font-size:11px;color:var(--ink2);background:var(--off);padding:2px 7px;border-radius:999px}
+.gideas{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
+.wgrid{columns:280px;column-gap:12px}
+.wcard{break-inside:avoid;background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;overflow:hidden;cursor:pointer}
+.wcard.t-goal{border-color:#f2c46b;background:#fffaf0}
+.wph{width:100%;max-height:220px;object-fit:cover;display:block}
+.wbody{padding:9px 11px;display:flex;flex-direction:column;gap:5px}
+.wtop{display:flex;justify-content:space-between;align-items:center;font-size:12px}
+.wtext{font-size:14px;white-space:pre-wrap}.wwho{font-size:13px;font-weight:600;color:var(--lime-d)}
+.wfoot{display:flex;align-items:center}.wfoot .sp{flex:1}
+.cheer{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 10px;font-weight:700}
+.cheer.on{background:#fff1d6;border-color:#f2a531}.cheer:disabled{opacity:.6;cursor:default}
+.stcmp{display:block;font-size:11px;color:#7a3cff;text-transform:none;letter-spacing:0}
+.tl{padding:6px 16px}.tlwk{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tlwk:last-child{border-bottom:0}.tlh{font-weight:700}.tlh small{display:block;font-weight:400;color:var(--mut)}
+.tli{padding:2px 0}.tlw{display:inline-block;width:20px}.tli.k-adj{color:var(--ink2)}
+.wkwin{background:#fff1d6;margin:0 4px 4px 0}
 </style>
 <script src="config.js?v=dev"></script>
 <script src="supabase.min.js?v=dev"></script>
@@ -422,6 +459,7 @@ th.cmpc{color:#7b5bc9!important}
   <nav id="nav">
     <a href="#calendar" data-v="calendar">Calendar</a>
     <a href="#weekly" data-v="weekly">Weekly status</a>
+    <a href="#goals" data-v="goals">Goals &amp; Wins</a>
     <a href="#tasks" data-v="tasks">Tasks</a>
     <a href="#purchases" data-v="purchases">Purchases</a>
     <a href="#notes" data-v="notes">Notes</a>
@@ -488,7 +526,7 @@ const PERM_TEXT = {
 const S = {
   db: null, user: null, assets: null,
   me: { id: null, owner: false, mentor: false, write: true },
-  data: { seasons: [], events: [], days: [], weekly: [], tasks: [], purchases: [], notes: [], actions: [], trips: [], people: [], sponsors: [], txns: [], budgetCats: [], members: [], formStatus: [] },
+  data: { seasons: [], events: [], days: [], weekly: [], tasks: [], purchases: [], notes: [], actions: [], trips: [], people: [], sponsors: [], txns: [], budgetCats: [], members: [], formStatus: [], goals: [], goalChecks: [], wins: [], cheers: [] },
   settings: {}, roles: { mentors: [] },
   loaded: {}, names: {},
   view: "calendar", season: null,
@@ -805,7 +843,7 @@ function doRender(){
     main.innerHTML = html; bindCommon(main); if (S.me.owner) bindImport(main); return;
   }
   if (!vs) { main.innerHTML = html + `<div class="empty">Loading team data…</div>`; return; }
-  const fn = { calendar: vCalendar, weekly: vWeekly, tasks: vTasks, purchases: vPurchases, notes: vNotes, actions: vActions, events: vEvents, roster: vRoster, finance: vFinance, settings: vSettings }[S.view] || vCalendar;
+  const fn = { calendar: vCalendar, weekly: vWeekly, tasks: vTasks, purchases: vPurchases, notes: vNotes, goals: vGoals, actions: vActions, events: vEvents, roster: vRoster, finance: vFinance, settings: vSettings }[S.view] || vCalendar;
   main.innerHTML = html + fn(vs);
   bindCommon(main);
   (binders[S.view] || (()=>{}))(main, vs);
@@ -937,13 +975,16 @@ function dayPanel(s, ds){
   const html = `<h3>${DOW[(d.getDay()+6)%7]}, ${MON[d.getMonth()]} ${d.getDate()} <span class="pill">${esc(lab.main)}</span> ${isMeet?'<span class="pill" style="background:var(--lime)">Meeting day</span>':'<span class="pill">No meeting</span>'}</h3>
     <div class="dsec">Events</div>${evs.length?evs.map(e=>`<div class="ditem" data-ev="${esc(e.id)}"><span class="ev t-${esc(e.type)}" style="flex:0 0 auto">${esc(EVENT_TYPES.find(t=>t[0]===e.type)?.[1]||"Event")}</span><b>${esc(e.title)}</b><span class="muted">${e.end&&e.end!==e.start?nice(e.start)+" – "+nice(e.end):""}</span>${e.type==="meeting"&&meetingNoteFor(e.id)?`<button class="btn sm" style="margin-left:auto" data-mnote="${esc(meetingNoteFor(e.id).id)}">📝 Meeting notes</button>`:""}</div>`).join(""):`<div class="muted">None</div>`}
     <div class="dsec">Progress notes &amp; photos</div>${notes.length?notes.map(n=>`<div class="ditem" data-note="${esc(n.id)}" style="display:block"><div class="sn c-${esc(n.color||"progress")}" style="display:inline-block">${esc(n.text)}</div> <span class="muted" style="font-size:11px">${esc(nameOf(n.by))}</span>${thumbs(n.photos)}</div>`).join(""):`<div class="muted">None yet</div>`}
+    ${(() => { const dw = seasonWins(s.id).filter(x => x.date === ds); return dw.length ? `<div class="dsec">Wins</div>` + dw.map(x => `<div class="ditem" data-dwin="${esc(x.id)}">🏅 ${esc(x.text)}${x.people?` <span class="muted">— ${esc(x.people)}</span>`:""}</div>`).join("") : ""; })()}
     ${past?`<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:4px"><div class="muted" style="font-size:12px;margin-top:6px">Same build-week day in past seasons</div>${past}</div>`:""}
-    <div class="acts">${canEdit(null,s.id)?`<button class="btn pri" data-addnote>+ Progress note / photo</button>`:""}${canEvent(null,s.id)?`<button class="btn" data-addev>+ Event</button>`:""}<button class="btn" data-week>Week status</button><span class="sp"></span><button class="btn" data-close>Close</button></div>`;
+    <div class="acts">${canEdit(null,s.id)?`<button class="btn pri" data-addnote>+ Progress note / photo</button>`:""}${canEvent(null,s.id)?`<button class="btn" data-addev>+ Event</button>`:""}${canEdit(null,s.id)?`<button class="btn" data-addwin>🏅 + Win</button>`:""}<button class="btn" data-week>Week status</button><span class="sp"></span><button class="btn" data-close>Close</button></div>`;
   openModal(html, m => {
     m.querySelector("[data-close]").onclick = closeModal;
     m.querySelector("[data-week]").onclick = () => editWeekly(s, w);
     const an = m.querySelector("[data-addnote]"); if (an) an.onclick = () => editDayNote(null, s, ds);
     const ae = m.querySelector("[data-addev]"); if (ae) ae.onclick = () => editEvent(null, s, ds);
+    const aw = m.querySelector("[data-addwin]"); if (aw) aw.onclick = () => editWin(null, s, { date: ds });
+    m.querySelectorAll("[data-dwin]").forEach(x => x.onclick = () => editWin(S.data.wins.find(w => w.id === x.dataset.dwin), s));
     m.querySelectorAll("[data-ev]").forEach(x => x.onclick = () => editEvent(S.data.events.find(e=>e.id===x.dataset.ev), s, ds));
     m.querySelectorAll("[data-mnote]").forEach(b => b.onclick = e => { e.stopPropagation(); openNote(b.dataset.mnote); });
     m.querySelectorAll("[data-note]").forEach(x => x.onclick = e => { if (e.target.tagName === "IMG") return; editDayNote(S.data.days.find(n=>n.id===x.dataset.note), s, ds); });
@@ -1051,7 +1092,7 @@ function vWeekly(s){
       const doc = weeklyDoc(c.id, w);
       const cl = weekLabel(c, w);
       const evs = live(S.data.events).filter(e => e.season === c.id && e.type === "competition" && weekIdx(c, pd(e.start)) === w);
-      h += `<div class="wcell ${i>0?"past":""}" data-ws="${esc(c.id)}" data-w="${w}">${i>0?`<div class="muted" style="font-size:11px">${esc(cl.sub)}</div>`:""}${evs.map(e=>`<span class="ev t-competition" style="display:inline-block;margin:0 4px 4px 0">${esc(e.title)}</span>`).join("")}${doc?`<div class="txt">${esc(doc.text)}</div>${thumbs(doc.photos)}`:(canEdit(null,c.id)?'<span class="muted" style="font-size:12px">+ add</span>':"")}</div>`;
+      h += `<div class="wcell ${i>0?"past":""}" data-ws="${esc(c.id)}" data-w="${w}">${i>0?`<div class="muted" style="font-size:11px">${esc(cl.sub)}</div>`:""}${evs.map(e=>`<span class="ev t-competition" style="display:inline-block;margin:0 4px 4px 0">${esc(e.title)}</span>`).join("")}${(() => { const nw = seasonWins(c.id).filter(x => x.date && weekIdx(c, pd(x.date)) === w).length; return nw ? `<span class="pill wkwin" title="Wins logged this week">🏅 ${nw} win${nw>1?"s":""}</span>` : ""; })()}${doc?`<div class="txt">${esc(doc.text)}</div>${thumbs(doc.photos)}`:(canEdit(null,c.id)?'<span class="muted" style="font-size:12px">+ add</span>':"")}</div>`;
     });
   }
   return h + `</div>`;
@@ -1373,6 +1414,342 @@ function editAction(a, s){
       if (v.status === "done" && a?.status !== "done") v.doneAt = Date.now();
       return !!(await save("actions", a?.id, Object.assign({ season: s.id }, v)));
     }
+  });
+}
+
+// ===== GOALS & WINS =====
+// Built around "take control, track accomplishments, foster pride": goals say whether they are in the
+// team's control or a scoreboard outcome (outcome goals are backed by controllable ones), check-ins
+// track "a little better than last time", and met goals / shout-outs land on a Wins wall that feeds
+// an end-of-season story you can copy for parents, sponsors and administrators.
+const HORIZONS = [["season","Season"],["event","Event / competition"],["week","Week"],["day","Shop day"]];
+const GSTAT = [["active","Working on it"],["met","Met 🎉"],["adjusted","Adjusted (we changed the goal)"],["dropped","Dropped"]];
+const GMEASURE = [["check","Done / not done"],["count","A number (track it each time)"],["steps","Checklist of steps"]];
+const WIN_TAGS = [["robot","🤖 Robot"],["learn","🧠 Learned something"],["team","🤝 Teamwork"],["drive","🎮 Drive team"],["outreach","📣 Outreach"],["shout","⭐ Shout-out"],["goal","🎯 Goal met"]];
+const GOAL_IDEAS = [
+  { title: "Spend 2½ minutes making good decisions every match", horizon: "event", control: "control", measure: "count", unit: "good-decision matches", plan: "After each match the drive team rates it: did we make the best call with the robot we had?" },
+  { title: "Do a little more than last match", horizon: "event", control: "control", measure: "count", unit: "game pieces", plan: "Pick one stat we control and beat our own last number." },
+  { title: "Never miss a match for repairs", horizon: "event", control: "control", measure: "check", plan: "Spares, pit checklist, practiced swaps." },
+  { title: "Every student drives the robot before kickoff", horizon: "season", control: "control", measure: "count", unit: "students" },
+  { title: "Get today's prototype to a yes / no answer", horizon: "day", control: "control", measure: "check" },
+  { title: "Picked for alliance selection", horizon: "event", control: "outcome", measure: "check", plan: "Back it with goals we control: reliable auto, a scouting pitch sheet, no missed matches." }
+];
+const gWeekNow = s => weekIdx(s, new Date());
+const goalChecksOf = g => live(S.data.goalChecks).filter(c => c.goalId === g.id).sort((a,b) => String(a.date||"").localeCompare(String(b.date||"")) || (a.created||0)-(b.created||0));
+const goalSteps = g => Object.entries(g.steps || {}).filter(([,x]) => x && !x.removed).sort((a,b) => (a[1].ord||0)-(b[1].ord||0));
+const goalVals = g => goalChecksOf(g).filter(c => c.value !== null && c.value !== undefined && c.value !== "" && isFinite(Number(c.value))).map(c => Number(c.value));
+const winCheers = w => live(S.data.cheers).filter(c => c.winId === w.id && c.on);
+const seasonGoals = sid => live(S.data.goals).filter(g => g.season === sid);
+const seasonWins = sid => live(S.data.wins).filter(w => w.season === sid);
+const tagLbl = t => (WIN_TAGS.find(x => x[0] === t) || [, "🏅 Win"])[1];
+function goalProgress(g){
+  if (g.status === "met") return { p: 1, txt: "Met" };
+  if (g.measure === "steps") { const st = goalSteps(g); const d = st.filter(([,x]) => x.done).length; return { p: st.length ? d / st.length : 0, txt: `${d} of ${st.length} steps` }; }
+  if (g.measure === "count") {
+    const vs = goalVals(g); const b = Number(g.baseline || 0), t = Number(g.target);
+    const last = vs.length ? vs[vs.length-1] : null; const best = vs.length ? Math.max(...vs) : null;
+    const u = g.unit ? " " + g.unit : "";
+    if (last === null) return { p: 0, txt: g.target != null && g.target !== "" ? `Target ${t}${u}` : "No check-ins yet" };
+    const p = (g.target != null && g.target !== "" && isFinite(t) && t !== b) ? Math.max(0, Math.min(1, (last - b) / (t - b))) : null;
+    return { p, txt: `Last ${last}${u}${best !== last ? ` · best ${best}` : ""}${p !== null ? ` · target ${t}` : ""}`, last, prev: vs.length > 1 ? vs[vs.length-2] : null };
+  }
+  return { p: 0, txt: "Not done yet" };
+}
+function spark(vals, target){
+  if (vals.length < 2) return "";
+  const W = 140, H = 30, all = target != null && target !== "" && isFinite(Number(target)) ? [...vals, Number(target)] : vals;
+  const lo = Math.min(...all), hi = Math.max(...all), rng = hi - lo || 1;
+  const X = i => 3 + i * (W - 6) / (vals.length - 1), Y = v => H - 3 - (v - lo) / rng * (H - 6);
+  const tl = all.length > vals.length ? `<line x1="0" x2="${W}" y1="${Y(Number(target)).toFixed(1)}" y2="${Y(Number(target)).toFixed(1)}" stroke="#8cc63f" stroke-dasharray="3 3"/>` : "";
+  return `<svg class="gspark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="Check-in trend">${tl}<polyline fill="none" stroke="#23272b" stroke-width="1.6" points="${vals.map((v,i) => X(i).toFixed(1)+","+Y(v).toFixed(1)).join(" ")}"/><circle cx="${X(vals.length-1).toFixed(1)}" cy="${Y(vals[vals.length-1]).toFixed(1)}" r="2.6" fill="#5e9a1c"/></svg>`;
+}
+function goalWhen(g, s){
+  if (g.horizon === "event") { const e = S.data.events.find(x => x.id === g.eventId); return e ? "📅 " + e.title : "Event"; }
+  if (g.horizon === "week") { const l = weekLabel(s, Number(g.week ?? gWeekNow(s))); return l.main + " · " + l.sub; }
+  if (g.horizon === "day") return g.date ? prettyDate(g.date) : "Shop day";
+  return "Whole season";
+}
+function goalCard(g, s){
+  const pr = goalProgress(g);
+  const kids = seasonGoals(g.season).filter(x => x.parentId === g.id);
+  const par = g.parentId ? S.data.goals.find(x => x.id === g.parentId && !x.archived) : null;
+  const up = pr.last != null && pr.prev != null && pr.last > pr.prev;
+  const chks = goalChecksOf(g);
+  const lastC = chks[chks.length-1];
+  const ed = canEdit(g);
+  const steps = g.measure === "steps" && g.status !== "met" ? goalSteps(g) : [];
+  return `<div class="gcard st-${esc(g.status||"active")}" data-g="${esc(g.id)}">
+    <div class="gtop"><span class="gctl ${g.control==="outcome"?"out":"in"}">${g.control==="outcome"?"🏆 Scoreboard goal":"🎯 In our control"}</span>${g.status&&g.status!=="active"?`<span class="pill">${esc((GSTAT.find(x=>x[0]===g.status)||[])[1]||g.status)}</span>`:""}<span class="muted gwhen">${esc(goalWhen(g, s))}</span></div>
+    <b class="gtitle">${esc(g.title)}</b>
+    ${pr.p !== null ? `<div class="gbar"><i style="width:${Math.round(pr.p*100)}%"></i></div>` : ""}
+    <div class="gmeta"><span>${esc(pr.txt)}</span>${up?`<span class="gup">↑ better than last time</span>`:""}${g.measure==="count"?spark(goalVals(g), g.target):""}</div>
+    ${steps.length ? `<div class="gsteps">${steps.map(([sid,x]) => `<label><input type="checkbox" data-gstep="${esc(g.id)}|${esc(sid)}" ${x.done?"checked":""} ${ed?"":"disabled"}> ${esc(x.text)}</label>`).join("")}</div>` : ""}
+    ${g.control==="outcome" ? `<div class="gnudge">${kids.length ? `Backed by ${kids.length} goal${kids.length>1?"s":""} we control` : `We can't control the other five robots. <a href="#" data-gkid="${esc(g.id)}">+ Add a goal we control</a> that moves this.`}</div>` : (kids.length ? `<div class="muted" style="font-size:12px">${kids.length} goal${kids.length>1?"s":""} support this</div>` : "")}
+    <div class="gfoot">${par?`<span class="gpar">↑ ${esc(par.title)}</span>`:""}${g.owner?`<span class="pill">${esc(g.owner)}</span>`:""}${g.subteam?`<span class="pill">${esc(g.subteam)}</span>`:""}${lastC?`<span class="muted" style="font-size:11px">checked in ${esc(nice(lastC.date))}</span>`:""}
+      <span class="sp"></span>${canEdit(null, g.season) && g.status !== "met" && g.status !== "dropped" ? `<button class="btn sm pri" data-gchk="${esc(g.id)}">+ Check in</button>` : ""}</div>
+  </div>`;
+}
+function vGoals(s){
+  const u = S.ui; if (!u.gView) u.gView = "goals";
+  const seg = `<div class="seg">${[["goals","🎯 Goals"],["wins","🏅 Wins wall"],["story","📖 Season story"]].map(([k,l]) => `<button data-gv="${k}" class="${u.gView===k?"on":""}">${l}</button>`).join("")}</div>`;
+  if (u.gView === "wins") return vWins(s, seg);
+  if (u.gView === "story") return vStory(s, seg);
+  if (!u.gHz) u.gHz = "all"; if (!u.gSt) u.gSt = "open";
+  const all = seasonGoals(s.id);
+  let gs = all.filter(g => g.status !== "dropped" || u.gSt === "all");
+  if (u.gSt === "open") gs = gs.filter(g => !g.status || g.status === "active");
+  if (u.gSt === "met") gs = gs.filter(g => g.status === "met");
+  if (u.gHz !== "all") gs = gs.filter(g => (g.horizon || "season") === u.gHz);
+  const nMet = all.filter(g => g.status === "met").length, nAct = all.filter(g => !g.status || g.status === "active").length;
+  const nCtl = all.filter(g => g.control !== "outcome" && g.status !== "dropped").length, nTot = all.filter(g => g.status !== "dropped").length;
+  let h = `<div class="toolbar"><h2>Goals</h2>${seg}
+    <div class="stat"><b>${nAct}</b><span>working on</span></div><div class="stat"><b>${nMet}</b><span>met</span></div>
+    <div class="stat" title="Share of goals that are about things the team controls"><b>${nTot ? Math.round(nCtl/nTot*100) : 0}%</b><span>in our control</span></div>
+    <span style="flex:1"></span>${canEdit(null, s.id) ? `<button class="btn pri" id="addG">+ Goal</button>` : ""}</div>
+    <div class="toolbar"><div class="seg">${[["all","All"],...HORIZONS.map(([k,l]) => [k, l.split(" ")[0]])].map(([k,l]) => `<button data-ghz="${k}" class="${u.gHz===k?"on":""}">${l}</button>`).join("")}</div>
+    <div class="seg">${[["open","Working on"],["met","Met"],["all","All"]].map(([k,l]) => `<button data-gst="${k}" class="${u.gSt===k?"on":""}">${l}</button>`).join("")}</div>
+    <span class="muted">Did we spend 2½ minutes making good decisions? Did we do a little more than last time? Track the wins the scoreboard misses.</span></div>`;
+  if (!all.length) return h + `<div class="empty">No goals yet for ${esc(s.name||s.id)}.<br><br>Start with goals the team controls: <i>"Do a little more than last match"</i>, <i>"Every student drives before kickoff"</i>, <i>"Today: get the intake prototype to a yes/no."</i>${canEdit(null,s.id)?`<br><br><button class="btn pri" data-addg2>+ Add the first goal</button>`:""}</div>`;
+  if (!gs.length) return h + `<div class="empty">Nothing matches these filters.</div>`;
+  const sec = (title, list) => list.length ? `<div class="gsec"><h3>${title}</h3><div class="ggrid">${list.map(g => goalCard(g, s)).join("")}</div></div>` : "";
+  const byCreated = (a,b) => (a.created||0)-(b.created||0);
+  h += sec("Season goals", gs.filter(g => (g.horizon||"season") === "season").sort(byCreated));
+  const evG = gs.filter(g => g.horizon === "event");
+  const evIds = [...new Set(evG.map(g => g.eventId || ""))].sort((a,b) => String(S.data.events.find(e=>e.id===a)?.start||"9").localeCompare(String(S.data.events.find(e=>e.id===b)?.start||"9")));
+  for (const id of evIds) { const e = S.data.events.find(x => x.id === id); h += sec(e ? `📅 ${esc(e.title)} <span class="muted" style="font-weight:500">${esc(nice(e.start))}${e.end&&e.end!==e.start?"–"+esc(nice(e.end)):""}</span>` : "Event goals", evG.filter(g => (g.eventId||"") === id).sort(byCreated)); }
+  const now = gWeekNow(s);
+  const wkG = gs.filter(g => g.horizon === "week");
+  [...new Set(wkG.map(g => Number(g.week ?? now)))].sort((a,b) => (a===now?-1:b===now?1:b-a)).forEach(w => { const l = weekLabel(s, w); h += sec(`${esc(l.main)} <span class="muted" style="font-weight:500">week of ${esc(l.sub)}${w===now?" · this week":""}</span>`, wkG.filter(g => Number(g.week ?? now) === w).sort(byCreated)); });
+  const dyG = gs.filter(g => g.horizon === "day");
+  [...new Set(dyG.map(g => g.date || ""))].sort((a,b) => (a===todayStr?-1:b===todayStr?1:String(b).localeCompare(String(a)))).forEach(d => { h += sec(`Shop day · ${esc(d ? prettyDate(d) : "no date")}${d===todayStr?" (today)":""}`, dyG.filter(g => (g.date||"") === d).sort(byCreated)); });
+  return h;
+}
+function vWins(s, seg){
+  const u = S.ui; if (!u.wTag) u.wTag = "all";
+  const all = seasonWins(s.id).sort((a,b) => String(b.date||"").localeCompare(String(a.date||"")) || (b.created||0)-(a.created||0));
+  const ws = u.wTag === "all" ? all : all.filter(w => (w.tag||"shout") === u.wTag);
+  const wk0 = fd(mondayOf(new Date()));
+  const nWeek = all.filter(w => (w.date||"") >= wk0).length;
+  const nCheer = all.reduce((n,w) => n + winCheers(w).length, 0);
+  let h = `<div class="toolbar"><h2>Wins wall</h2>${seg}
+    <div class="stat"><b>${nWeek}</b><span>this week</span></div><div class="stat"><b>${all.length}</b><span>this season</span></div><div class="stat"><b>${nCheer}</b><span>🎉 cheers</span></div>
+    <span style="flex:1"></span>${canEdit(null, s.id) ? `<button class="btn pri" id="addW">+ Log a win</button>` : ""}</div>
+    <div class="toolbar"><div class="seg"><button data-wt="all" class="${u.wTag==="all"?"on":""}">All</button>${WIN_TAGS.map(([k,l]) => `<button data-wt="${k}" class="${u.wTag===k?"on":""}">${l}</button>`).join("")}</div>
+    <span class="muted">Fixed it before the next match? First weld that held? Somebody stepped up? Put it here.</span></div>`;
+  if (!ws.length) return h + `<div class="empty">${all.length ? "No wins with this tag yet." : "No wins logged yet. Big or small, they all count — and they make the end-of-season story easy to tell."}</div>`;
+  return h + `<div class="wgrid">${ws.map(w => winCard(w)).join("")}</div>`;
+}
+function winCard(w){
+  const cs = winCheers(w); const mine = cs.some(c => c.by === S.me.id);
+  const g = w.goalId ? S.data.goals.find(x => x.id === w.goalId && !x.archived) : null;
+  return `<div class="wcard t-${esc(w.tag||"shout")}" data-w="${esc(w.id)}">
+    ${w.photos && w.photos.length ? `<img class="wph" src="${blob(w.photos[0])}" data-lb="${esc(w.photos[0])}" loading="lazy" alt="">` : ""}
+    <div class="wbody"><div class="wtop"><span class="pill">${esc(tagLbl(w.tag))}</span><span class="muted">${esc(nice(w.date))}</span></div>
+    <div class="wtext">${esc(w.text)}</div>
+    ${w.people ? `<div class="wwho">⭐ ${esc(w.people)}</div>` : ""}
+    ${g ? `<div class="xlinks"><a href="#goals" data-gopen="${esc(g.id)}">🎯 ${esc(g.title)}</a></div>` : ""}
+    ${w.photos && w.photos.length > 1 ? thumbs(w.photos.slice(1)) : ""}
+    <div class="wfoot"><span class="muted" style="font-size:11px">by ${esc(nameOf(w.by))}</span><span class="sp"></span><button class="cheer ${mine?"on":""}" data-cheer="${esc(w.id)}" ${canEdit(null, w.season)?"":"disabled"} title="${esc(cs.map(c => nameOf(c.by)).join(", "))}">🎉 ${cs.length || ""}</button></div></div>
+  </div>`;
+}
+function storyStats(sid){
+  const gs = seasonGoals(sid), ws = seasonWins(sid);
+  const checks = live(S.data.goalChecks).filter(c => c.season === sid);
+  let better = 0;
+  gs.filter(g => g.measure === "count").forEach(g => { const v = goalVals(g); for (let i = 1; i < v.length; i++) if (v[i] > v[i-1]) better++; });
+  return { met: gs.filter(g => g.status === "met").length, adj: gs.filter(g => g.status === "adjusted").length, act: gs.filter(g => !g.status || g.status === "active").length,
+    wins: ws.length, checks: checks.length, better, cheers: live(S.data.cheers).filter(c => c.season === sid && c.on).length };
+}
+function vStory(s, seg){
+  const others = seasons().filter(x => x.id !== s.id);
+  if (S.ui.stCmp === undefined) S.ui.stCmp = (others.find(o => seasonWins(o.id).length || seasonGoals(o.id).length) || {}).id || "";
+  const cmp = seasonById(S.ui.stCmp);
+  const st = storyStats(s.id), cs = cmp ? storyStats(cmp.id) : null;
+  const tile = (k, lbl, tip) => `<div class="stat" title="${esc(tip||"")}"><b>${st[k]}</b><span>${lbl}</span>${cs?`<span class="stcmp">${esc(cmp.name||cmp.id)}: ${cs[k]}</span>`:""}</div>`;
+  // timeline by week
+  const items = [];
+  seasonWins(s.id).forEach(w => w.date && items.push({ d: w.date, k: "win", h: `<span class="tlw">🏅</span> ${esc(w.text)}${w.people?` <span class="muted">— ${esc(w.people)}</span>`:""}` }));
+  seasonGoals(s.id).forEach(g => {
+    if (g.status === "met" && g.metOn && !seasonWins(s.id).some(w => w.goalId === g.id && w.tag === "goal")) items.push({ d: g.metOn, k: "met", h: `<span class="tlw">✓</span> Goal met: <b>${esc(g.title)}</b>` });
+    if (g.status === "adjusted") items.push({ d: g.adjOn || fd(new Date(g.at || g.created || Date.now())), k: "adj", h: `<span class="tlw">↻</span> Changed a goal: <b>${esc(g.title)}</b>${g.reflection?` <span class="muted">— ${esc(g.reflection)}</span>`:""}` });
+  });
+  items.sort((a,b) => a.d.localeCompare(b.d));
+  const byWk = new Map();
+  items.forEach(it => { const w = weekIdx(s, pd(it.d)); if (!byWk.has(w)) byWk.set(w, []); byWk.get(w).push(it); });
+  let h = `<div class="toolbar"><h2>Season story</h2>${seg}<span style="flex:1"></span>
+    <label class="muted" style="font-weight:600;display:inline-flex;gap:6px;align-items:center;white-space:nowrap">Compare with <select id="stCmp" style="width:auto"><option value="">—</option>${others.map(o => `<option value="${esc(o.id)}" ${S.ui.stCmp===o.id?"selected":""}>${esc(o.name||o.id)}</option>`).join("")}</select></label>
+    <button class="btn" id="stCopy">📋 Copy season story</button></div>
+    <div class="toolbar">${tile("met","goals met")}${tile("act","still working on")}${tile("adj","goals adjusted","Changing a goal when the robot breaks isn't failing — it's rolling with the punches")}${tile("wins","wins logged")}${tile("better","“better than last time”","Check-ins that beat the one before")}${tile("cheers","🎉 cheers")}</div>
+    <p class="muted" style="margin-top:0">Wins and losses are the easy story. This is the rest of it — the year the scoreboard doesn't show. Copy it into a parent update, a sponsor thank-you, an award essay, or a note to the athletic director.</p>`;
+  if (!byWk.size) return h + `<div class="empty">Nothing to tell yet — log wins and meet goals, and they'll build the story week by week.</div>`;
+  h += `<div class="panel tl">` + [...byWk.entries()].sort((a,b) => a[0]-b[0]).map(([w, list]) => { const l = weekLabel(s, w); return `<div class="tlwk"><div class="tlh">${esc(l.main)}<small>${esc(l.sub)}</small></div><div>${list.map(it => `<div class="tli k-${it.k}">${it.h}</div>`).join("")}</div></div>`; }).join("") + `</div>`;
+  return h;
+}
+function storyText(s){
+  const st = storyStats(s.id);
+  const met = seasonGoals(s.id).filter(g => g.status === "met");
+  const adj = seasonGoals(s.id).filter(g => g.status === "adjusted");
+  const wins = seasonWins(s.id).filter(w => w.tag !== "goal").sort((a,b) => String(a.date||"").localeCompare(String(b.date||"")));
+  let t = `Team Graffiti — ${s.name||s.id}: what we accomplished\n\n`;
+  t += `${st.met} goals met · ${st.wins} wins logged · ${st.better} times we beat our own last result\n`;
+  if (met.length) t += `\nGoals we met:\n` + met.map(g => `• ${g.title}`).join("\n") + "\n";
+  if (wins.length) t += `\nHighlights from the season:\n` + wins.map(w => `• ${nice(w.date)} — ${w.text}${w.people?` (${w.people})`:""}`).join("\n") + "\n";
+  if (adj.length) t += `\nWhere we adjusted and kept going:\n` + adj.map(g => `• ${g.title}${g.reflection?` — ${g.reflection}`:""}`).join("\n") + "\n";
+  return t;
+}
+binders.goals = (root, s) => {
+  root.querySelectorAll("[data-gv]").forEach(b => b.onclick = () => { S.ui.gView = b.dataset.gv; render(); });
+  root.querySelectorAll("[data-ghz]").forEach(b => b.onclick = () => { S.ui.gHz = b.dataset.ghz; render(); });
+  root.querySelectorAll("[data-gst]").forEach(b => b.onclick = () => { S.ui.gSt = b.dataset.gst; render(); });
+  root.querySelectorAll("[data-wt]").forEach(b => b.onclick = () => { S.ui.wTag = b.dataset.wt; render(); });
+  [$("#addG", root), root.querySelector("[data-addg2]")].forEach(b => { if (b) b.onclick = () => editGoal(null, s); });
+  const aw = $("#addW", root); if (aw) aw.onclick = () => editWin(null, s);
+  root.querySelectorAll("[data-g]").forEach(c => c.onclick = e => { if (e.target.closest("button,input,label,a")) return; editGoal(S.data.goals.find(g => g.id === c.dataset.g), s); });
+  root.querySelectorAll("[data-gchk]").forEach(b => b.onclick = e => { e.stopPropagation(); checkIn(S.data.goals.find(g => g.id === b.dataset.gchk), s); });
+  root.querySelectorAll("[data-gkid]").forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); const p = S.data.goals.find(g => g.id === a.dataset.gkid); editGoal(null, s, { parentId: p.id, horizon: p.horizon, eventId: p.eventId, week: p.week, date: p.date, control: "control" }); });
+  root.querySelectorAll("[data-gstep]").forEach(c => c.onchange = async () => {
+    const [gid, sid] = c.dataset.gstep.split("|"); const g = S.data.goals.find(x => x.id === gid); if (!g) return;
+    const steps = Object.assign({}, g.steps); steps[sid] = Object.assign({}, steps[sid], { done: c.checked });
+    await save("goals", gid, { steps });
+    const left = Object.values(steps).filter(x => x && !x.removed && !x.done).length;
+    if (!left && c.checked) await markMet(Object.assign({}, g, { steps }), s);
+  });
+  root.querySelectorAll("[data-w]").forEach(c => c.onclick = e => { if (e.target.closest("button,a,img")) return; editWin(S.data.wins.find(w => w.id === c.dataset.w), s); });
+  root.querySelectorAll("[data-cheer]").forEach(b => b.onclick = e => { e.stopPropagation(); toggleCheer(S.data.wins.find(w => w.id === b.dataset.cheer)); });
+  root.querySelectorAll("[data-gopen]").forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); const g = S.data.goals.find(x => x.id === a.dataset.gopen); if (g) editGoal(g, s); });
+  const sc = $("#stCmp", root); if (sc) sc.onchange = () => { S.ui.stCmp = sc.value; render(); };
+  const cp = $("#stCopy", root); if (cp) cp.onclick = async () => {
+    const t = storyText(s);
+    try { await navigator.clipboard.writeText(t); toast("Season story copied"); }
+    catch(e){ openModal(`<h3>Season story</h3><textarea style="width:100%;min-height:320px">${esc(t)}</textarea><div class="acts"><span class="sp"></span><button class="btn" data-close>Close</button></div>`, m => m.querySelector("[data-close]").onclick = closeModal); }
+  };
+};
+async function markMet(g, s){
+  if (g.status === "met") return;
+  await save("goals", g.id, { status: "met", metOn: todayStr });
+  if (!live(S.data.wins).some(w => w.goalId === g.id && w.tag === "goal")) await save("wins", null, { season: g.season, date: todayStr, text: "Goal met: " + g.title, tag: "goal", goalId: g.id, people: g.owner || "" });
+  toast("Goal met! Added to the Wins wall 🎉");
+}
+async function toggleCheer(w){
+  if (!w || !S.me.id) return;
+  const id = w.id + "_" + S.me.id; const ex = S.data.cheers.find(c => c.id === id);
+  await setDoc("cheers/" + id, Object.assign({ by: S.me.id, created: ex?.created || Date.now() }, { season: w.season, winId: w.id, on: !(ex && ex.on) }, stamp()));
+}
+function editGoal(g, s, preset = {}){
+  const ro = g ? !canEdit(g) : !canEdit(null, s.id);
+  const v = Object.assign({ horizon: "season", control: "control", measure: "check", status: "active", week: gWeekNow(s), date: todayStr }, preset, g || {});
+  const g0 = seasonGeom(s);
+  const weeks = []; for (let w = weekIdx(s, g0.prep); w <= weekIdx(s, g0.end); w++) { const l = weekLabel(s, w); weeks.push([String(w), `${l.main} (${l.sub})`]); }
+  const evs = live(S.data.events).filter(e => e.season === s.id && ["competition","practice","milestone","other","deadline"].includes(e.type)).sort((a,b) => a.start.localeCompare(b.start));
+  const parents = seasonGoals(s.id).filter(x => (!g || x.id !== g.id) && x.status !== "dropped" && (!g || x.parentId !== g.id));
+  const steps = g ? goalSteps(g) : [];
+  form({ title: g ? (ro ? "Goal" : "Edit goal") : "New goal", readOnly: ro,
+    fields: [
+      { key:"title", label:"Goal", value: v.title, required:true, ph:"e.g. Do a little more than last match" },
+      { key:"horizon", label:"Timeframe", type:"select", options: HORIZONS, value: v.horizon, half:true },
+      { key:"control", label:"Kind of goal", type:"select", options: [["control","🎯 In our control (effort, process, skills)"],["outcome","🏆 Scoreboard (wins, rank, awards)"]], value: v.control, half:true },
+      { key:"eventId", label:"Event", type:"select", options: [["","— pick an event —"], ...evs.map(e => [e.id, `${e.title} (${nice(e.start)})`])], value: v.eventId || "" },
+      { key:"week", label:"Week", type:"select", options: weeks, value: String(v.week) },
+      { key:"date", label:"Shop day", type:"date", value: v.date },
+      { key:"plan", label: "What do we control that moves this? / How will we get there?", type:"textarea", value: v.plan, ph:"We can't control the refs or the other five robots. What can we do?" },
+      { key:"measure", label:"How we'll track it", type:"select", options: GMEASURE, value: v.measure, half:true },
+      { key:"unit", label:"Counting what?", value: v.unit, half:true, ph:"game pieces, students, minutes…" },
+      { key:"baseline", label:"Starting point", type:"number", value: v.baseline, half:true, ph:"last time" },
+      { key:"target", label:"Target", type:"number", value: v.target, half:true, ph:"optional" },
+      { key:"stepsTxt", label:"Steps (one per line)", type:"textarea", value: steps.map(([,x]) => x.text).join("\n"), ph:"CAD the bracket\nCut & drill\nInstall & test" },
+      { key:"parentId", label:"Supports", type:"select", options: [["","— nothing —"], ...parents.map(x => [x.id, (x.control==="outcome"?"🏆 ":"🎯 ") + x.title])], value: v.parentId || "" },
+      { key:"owner", label:"Who", value: v.owner, half:true, ph:"Name, subteam or 'Everyone'" },
+      { key:"subteam", label:"Subsystem / area", type:"select", options: [["",""], ["Whole team","Whole team"], ...subsystems().map(x => [x, x])], value: v.subteam || "", half:true },
+      { key:"status", label:"Status", type:"select", options: GSTAT, value: v.status },
+      { key:"reflection", label:"Looking back (what happened, why we changed it, what we're proud of)", type:"textarea", value: v.reflection }
+    ],
+    extra: !g && !ro ? `<div class="gideas"><span class="muted">Ideas:</span>${GOAL_IDEAS.map((x,i) => `<button type="button" class="btn sm" data-idea="${i}">${esc(x.title)}</button>`).join("")}</div>` : (g ? `<div class="muted" style="font-size:12px">${goalChecksOf(g).length} check-ins · added by ${esc(nameOf(g.by))}</div>` : ""),
+    mount: m => {
+      const fld = k => m.querySelector("#f_" + k)?.closest(".fld");
+      const sync = () => {
+        const hz = m.querySelector("#f_horizon").value, ms = m.querySelector("#f_measure").value, ct = m.querySelector("#f_control").value, stt = m.querySelector("#f_status").value;
+        fld("eventId").style.display = hz === "event" ? "" : "none";
+        fld("week").style.display = hz === "week" ? "" : "none";
+        fld("date").style.display = hz === "day" ? "" : "none";
+        ["unit","baseline","target"].forEach(k => fld(k).style.display = ms === "count" ? "inline-flex" : "none");
+        fld("stepsTxt").style.display = ms === "steps" ? "" : "none";
+        fld("reflection").style.display = g || stt !== "active" ? "" : "none";
+        fld("plan").querySelector("label").textContent = ct === "outcome" ? "We can't control the other five robots, the refs or FMS. What do we control that moves this?" : "How will we get there? (optional)";
+      };
+      ["horizon","measure","control","status"].forEach(k => { const el = m.querySelector("#f_" + k); if (el) el.addEventListener("change", sync); });
+      sync();
+      m.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => {
+        const x = GOAL_IDEAS[+b.dataset.idea];
+        for (const k of ["title","horizon","control","measure","unit","plan"]) { const el = m.querySelector("#f_" + k); if (el && x[k] !== undefined) el.value = x[k]; }
+        sync();
+      });
+    },
+    actions: g ? [canEdit(null, s.id) && g.status !== "met" ? { label: "+ Check in", fn: () => checkIn(g, s) } : null, !ro && g.status !== "met" ? { label: "🎉 Mark met", fn: () => markMet(g, s) } : null, ...trashActions("goals", g)] : [],
+    onSave: async o => {
+      const out = { season: s.id, title: o.title, horizon: o.horizon, control: o.control, plan: o.plan, measure: o.measure, parentId: o.parentId || null, owner: o.owner, subteam: o.subteam, status: o.status, reflection: o.reflection || "",
+        eventId: o.horizon === "event" ? (o.eventId || null) : null, week: o.horizon === "week" ? Number(o.week) : null, date: o.horizon === "day" ? (o.date || todayStr) : null,
+        unit: o.measure === "count" ? o.unit : "", baseline: o.measure === "count" ? o.baseline : null, target: o.measure === "count" ? o.target : null };
+      if (o.measure === "steps") {
+        const old = g ? Object.entries(g.steps || {}) : []; const steps = {};
+        old.forEach(([k,x]) => steps[k] = Object.assign({}, x, { removed: true }));
+        o.stepsTxt.split("\n").map(x => x.trim()).filter(Boolean).forEach((t, i) => {
+          const hit = old.find(([k,x]) => x.text === t && steps[k].removed);
+          if (hit) steps[hit[0]] = Object.assign({}, hit[1], { removed: false, ord: i });
+          else steps["s" + Date.now().toString(36) + i] = { text: t, done: false, ord: i };
+        });
+        out.steps = steps;
+      }
+      if (o.status === "met" && g?.status !== "met") out.metOn = todayStr;
+      if (o.status === "adjusted" && g?.status !== "adjusted") out.adjOn = todayStr;
+      const id = await save("goals", g?.id, out);
+      if (id && o.status === "met" && g?.status !== "met" && !live(S.data.wins).some(w => w.goalId === id && w.tag === "goal")) await save("wins", null, { season: s.id, date: todayStr, text: "Goal met: " + o.title, tag: "goal", goalId: id, people: o.owner || "" });
+      return !!id;
+    }
+  });
+}
+function checkIn(g, s){
+  if (!g) return;
+  const chks = goalChecksOf(g).slice(-6).reverse();
+  const vs = goalVals(g); const last = vs.length ? vs[vs.length-1] : (g.baseline ?? null);
+  form({ title: "Check in: " + g.title,
+    fields: [
+      { key:"date", label:"Date", type:"date", value: todayStr, half:true, required:true },
+      { key:"label", label: g.horizon === "event" ? "Match" : "Session", value: "", half:true, ph: g.horizon === "event" ? "Q12, SF2…" : "Tue shop night…" },
+      ...(g.measure === "count" ? [{ key:"value", label: `${g.unit ? g.unit[0].toUpperCase() + g.unit.slice(1) : "Result"} this time`, type:"number", value: "", help: last !== null && last !== "" ? `Last time: ${last}. A little more counts.` : "" }] : []),
+      { key:"well", label:"What went well? (be proud of this)", type:"textarea", value: "", ph:"Fixed the intake between matches and made it back in time" },
+      { key:"next", label:"What we'll try next time", type:"textarea", value: "" },
+      ...(g.measure === "check" ? [{ key:"done", label:"", type:"check", text:"We did it — mark this goal met 🎉", value: false }] : []),
+      { key:"toWall", label:"", type:"check", text:"Also post what went well to the Wins wall", value: false },
+      { key:"photos", label:"Photos", type:"photos", value: [] }
+    ],
+    extra: chks.length ? `<div class="dsec">Recent check-ins</div>${chks.map(c => `<div class="ditem" style="display:block;cursor:default"><b>${esc(nice(c.date))}${c.label?" · "+esc(c.label):""}</b>${c.value!=null&&c.value!==""?` — ${esc(c.value)}${g.unit?" "+esc(g.unit):""}`:""}${c.well?`<div>👍 ${esc(c.well)}</div>`:""}${c.next?`<div class="muted">→ ${esc(c.next)}</div>`:""}</div>`).join("")}` : "",
+    onSave: async v => {
+      const id = await save("goalChecks", null, { season: g.season, goalId: g.id, date: v.date, label: v.label, value: v.value ?? null, well: v.well, next: v.next, photos: v.photos });
+      if (!id) return false;
+      if (v.toWall && (v.well || v.photos.length)) await save("wins", null, { season: g.season, date: v.date, text: v.well || g.title, tag: g.horizon === "event" ? "drive" : "robot", goalId: g.id, photos: v.photos });
+      const reached = g.measure === "count" && v.value != null && g.target != null && g.target !== "" && Number(v.value) >= Number(g.target) && Number(g.target) > Number(g.baseline || 0);
+      if (v.done || reached) await markMet(g, s);
+      else if (g.measure === "count" && v.value != null && last !== null && last !== "" && Number(v.value) > Number(last)) toast("↑ Better than last time!");
+      else toast("Checked in");
+      return true;
+    }
+  });
+}
+function editWin(w, s, preset = {}){
+  const ro = w ? !canEdit(w) : !canEdit(null, s.id);
+  const v = Object.assign({ date: todayStr, tag: "shout" }, preset, w || {});
+  const gs = seasonGoals(s.id).filter(g => g.status !== "dropped");
+  form({ title: w ? (ro ? "Win" : "Edit win") : "Log a win", readOnly: ro,
+    fields: [
+      { key:"text", label:"What happened?", type:"textarea", value: v.text, required:true, ph:"Got the climber fixed between Q14 and Q18 and never missed a match" },
+      { key:"people", label:"Who should be proud?", value: v.people, ph:"Names, a subteam, or the whole team" },
+      { key:"date", label:"When", type:"date", value: v.date, half:true, required:true },
+      { key:"tag", label:"Kind of win", type:"select", options: WIN_TAGS, value: v.tag, half:true },
+      { key:"goalId", label:"Linked goal (optional)", type:"select", options: [["","— none —"], ...gs.map(g => [g.id, g.title])], value: v.goalId || "" },
+      { key:"photos", label:"Photos", type:"photos", value: v.photos || [] }
+    ],
+    actions: trashActions("wins", w),
+    onSave: async o => !!(await save("wins", w?.id, Object.assign({ season: s.id }, o, { goalId: o.goalId || null })))
   });
 }
 
@@ -2640,7 +3017,7 @@ function vSettings(s){
     <div class="row" style="margin-top:10px"><span class="muted">Signed in as ${esc(me.email||"")}</span><span class="sp"></span><button class="btn sm" id="signOut">Sign out</button></div></div>`;
   // trash
   if (isMentor()) {
-    const cols = [["tasks","Task","title"],["purchases","Purchase","item"],["notes","Note","title"],["actions","Action item","text"],["trips","Event plan","title"],["people","Roster person","name"],["sponsors","Sponsor","name"],["txns","Transaction","description"],["budgetCats","Budget category","name"],["events","Event","title"],["days","Progress note","text"]];
+    const cols = [["tasks","Task","title"],["purchases","Purchase","item"],["notes","Note","title"],["actions","Action item","text"],["trips","Event plan","title"],["people","Roster person","name"],["sponsors","Sponsor","name"],["txns","Transaction","description"],["budgetCats","Budget category","name"],["events","Event","title"],["days","Progress note","text"],["goals","Goal","title"],["wins","Win","text"],["goalChecks","Goal check-in","well"]];
     const items = [];
     cols.forEach(([c,l,f]) => S.data[c].filter(x => x.archived).forEach(x => items.push({ c, l, t: x[f], x })));
     items.sort((a,b) => (b.x.archivedAt||0)-(a.x.archivedAt||0));
@@ -2765,7 +3142,7 @@ try { new ResizeObserver(syncHdr).observe(document.querySelector("header")); } c
 window.addEventListener("resize", syncHdr); syncHdr();
 
 // ---------- routing ----------
-function route(){ const h = (location.hash||"").slice(1); S.view = ["calendar","weekly","tasks","purchases","notes","actions","events","roster","finance","settings"].includes(h) ? h : "calendar"; closeModal(); render(); }
+function route(){ const h = (location.hash||"").slice(1); S.view = ["calendar","weekly","goals","tasks","purchases","notes","actions","events","roster","finance","settings"].includes(h) ? h : "calendar"; closeModal(); render(); }
 window.addEventListener("hashchange", route);
 $("#seasonSel").onchange = e => { S.season = e.target.value; saveUi(); render(); };
 

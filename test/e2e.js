@@ -3,7 +3,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const ctx = await b.newContext();
   const errs = [];
-  const open = async (role, hash='') => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(role+': '+e.message)); p.on('console', m => { if (m.type()==='error') errs.push(role+' console: '+m.text()); }); await p.goto(`http://localhost:8765/site/index.html?as=${role}${hash}`); await p.waitForTimeout(800); return p; };
+  const open = async (role, hash='') => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(role+': '+e.message)); p.on('console', m => { if (m.type()==='error') errs.push(role+' console: '+m.text()+' '+JSON.stringify(m.location())); }); await p.goto(`http://localhost:8765/site/index.html?as=${role}${hash}`); await p.waitForTimeout(800); return p; };
   { const z = await ctx.newPage(); await z.goto('http://localhost:8765/site/config.js'); await z.evaluate(() => localStorage.clear()); await z.close(); }
   // admin imports
   let p = await open('admin', '#settings');
@@ -11,7 +11,7 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
   await p.click('#impGo'); await p.waitForTimeout(1500);
   console.log('IMPORT:', (await p.textContent('#impMsg')).replace(/\n/g,' | '));
   // tabs
-  for (const t of ["calendar","weekly","tasks","purchases","notes","actions","events","roster","finance","settings"]) {
+  for (const t of ["calendar","weekly","goals","tasks","purchases","notes","actions","events","roster","finance","settings"]) {
     await p.goto(`http://localhost:8765/site/index.html?as=admin#${t}`); await p.waitForTimeout(500);
     const txt = await p.innerText('main');
     console.log('admin', t, txt.length, txt.includes('Not connected') ? 'NOT CONNECTED' : 'ok');
@@ -87,6 +87,49 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
   console.log('student roster sees Kid One:', sc.includes('Kid One'), '| sees Peanuts/Inhaler/555:', sc.includes('Peanuts')||sc.includes('Inhaler')||sc.includes('555-1111'));
   await s.goto('http://localhost:8765/site/index.html?as=student#settings'); await s.waitForTimeout(500);
   console.log('student sees import panel:', await s.$('#impGo') !== null, '| add-member box:', await s.$('#tmAdd') !== null);
+
+  // goals & wins: outcome goal + controllable child, count check-ins, wins wall, cheers, story
+  await p.bringToFront();
+  await p.goto('http://localhost:8765/site/index.html?as=admin#goals'); await p.waitForTimeout(500);
+  await p.click('#addG, [data-addg2]'); await p.waitForTimeout(300);
+  await p.click('.modal [data-idea="5"]'); await p.click('.modal .btn.pri'); await p.waitForTimeout(600);
+  let gt = await p.innerText('main');
+  console.log('outcome goal nudge shown:', gt.includes('Add a goal we control'));
+  await p.click('[data-gkid]'); await p.waitForTimeout(300);
+  await p.fill('#f_title', 'Score more game pieces than last match');
+  await p.selectOption('#f_measure', 'count'); await p.fill('#f_unit', 'game pieces'); await p.fill('#f_baseline', '2'); await p.fill('#f_target', '6');
+  await p.click('.modal .btn.pri'); await p.waitForTimeout(600);
+  gt = await p.innerText('main');
+  console.log('outcome now backed:', gt.includes('Backed by 1 goal'));
+  const kid = await p.$$eval('[data-gchk]', bs => bs.map(b => b.dataset.gchk));
+  for (const [i, val] of [[0,'3'],[1,'4']]) {
+    const btns = await p.$$('[data-gchk]'); await btns[btns.length-1].click(); await p.waitForTimeout(300);
+    await p.fill('.modal #f_value', val); await p.fill('.modal #f_well', 'Auto worked ' + val);
+    if (i === 1) await p.check('.modal #f_toWall');
+    await p.click('.modal .btn.pri'); await p.waitForTimeout(600);
+  }
+  gt = await p.innerText('main');
+  console.log('better-than-last shown:', gt.includes('better than last time'), '| sparkline:', await p.$('.gspark') !== null);
+  await p.screenshot({ path: 'goals.png', fullPage: true });
+  // reach target -> met + win
+  { const btns = await p.$$('[data-gchk]'); await btns[btns.length-1].click(); await p.waitForTimeout(300); await p.fill('.modal #f_value', '7'); await p.click('.modal .btn.pri'); await p.waitForTimeout(800); }
+  await p.click('[data-gv="wins"]'); await p.waitForTimeout(400);
+  gt = await p.innerText('main');
+  console.log('wins wall has goal-met + posted win:', gt.includes('Goal met: Score more'), gt.includes('Auto worked 4'));
+  await p.click('#addW'); await p.waitForTimeout(300); await p.fill('.modal #f_text', 'Rebuilt the intake in 40 minutes'); await p.fill('.modal #f_people', 'Mech team'); await p.click('.modal .btn.pri'); await p.waitForTimeout(600);
+  await p.screenshot({ path: 'wins.png', fullPage: true });
+  const st2 = await open('student', '#goals'); await st2.click('[data-gv="wins"]'); await st2.waitForTimeout(400);
+  await st2.click('[data-cheer]'); await st2.waitForTimeout(600);
+  console.log('student cheer counted:', (await st2.innerText('[data-cheer]')).trim());
+  await st2.click('#addW'); await st2.waitForTimeout(300); await st2.fill('.modal #f_text', 'First weld that held'); await st2.click('.modal .btn.pri'); await st2.waitForTimeout(600);
+  console.log('student can log a win:', (await st2.innerText('main')).includes('First weld that held'));
+  await p.bringToFront(); await p.goto('http://localhost:8765/site/index.html?as=admin#goals'); await p.waitForTimeout(400);
+  await p.click('[data-gv="story"]'); await p.waitForTimeout(400);
+  gt = await p.innerText('main');
+  console.log('story timeline:', gt.includes('Rebuilt the intake'), '| stats:', (await p.$$eval('.toolbar .stat b', b => b.map(x => x.innerText))).join(','));
+  await p.screenshot({ path: 'story.png', fullPage: true });
+  await p.goto('http://localhost:8765/site/index.html?as=admin#weekly'); await p.waitForTimeout(400);
+  console.log('weekly shows wins chip:', (await p.innerText('main')).includes('🏅'));
   console.log('ERRORS:', errs.length ? errs : 'none');
   await b.close();
 })();
